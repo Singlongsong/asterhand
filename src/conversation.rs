@@ -295,7 +295,9 @@ impl Line {
                     buf.extend_from_slice(&chunk?);
                     while let Some(p) = buf.iter().position(|&c| c == b'\n') {
                         let line: Vec<u8> = buf.drain(..=p).collect();
-                        let Some(Ok(v)) = line.strip_prefix(b"data: ").map(serde_json::from_slice::<Value>) else { continue };
+                        // `data: {...}` is what OpenAI sends; some compatible gateways omit the space after the colon.
+                        let Some(data) = line.strip_prefix(b"data:") else { continue };
+                        let Some(v) = serde_json::from_slice::<Value>(data.trim_ascii_start()).ok() else { continue };
                         if v["type"] == "response.completed" {
                             me.keep(number, &v["response"], std::mem::take(&mut said));
                         }

@@ -399,8 +399,13 @@ async fn run(mut cfg: config::Config, prompts: prompts::Prompts, mut args: Args,
     }
     let screens = view.displays().len() > 1;
     let line = Some(match cfg.provider.api {
-        config::Api::OpenAi => conversation::Line::new(&cfg.provider.at("responses"), auth.clone(), log.clone()),
-        config::Api::DeepSeek => conversation::Line::telling_all(cfg.provider.clone(), auth.clone(), log.clone(), http.clone()),
+        // Only OpenAI itself offers the Responses WebSocket. Every other Responses-compatible endpoint, including
+        // a third-party `api = "openai"` provider and Alibaba Cloud Bailian, is used over plain HTTP SSE and the
+        // conversation is replayed by us.
+        config::Api::OpenAi if cfg.provider.url.trim_end_matches('/') == config::OPENAI_URL => {
+            conversation::Line::new(&cfg.provider.at("responses"), auth.clone(), log.clone())
+        }
+        _ => conversation::Line::telling_all(cfg.provider.clone(), auth.clone(), log.clone(), http.clone()),
     });
     let elevated = input::we_are_elevated() && sim.is_none();
     let case = prompts::Case { screens, small: cfg.provider.small_height > 0, parts: cfg.provider.api == config::Api::DeepSeek, twice: cfg.provider.second_look, ahead: whole && talk.is_some(), ask_first: cfg.session.ask_first, elevated, whole, film: cfg.model.film, open_task: cfg.live.open_task, memory: memory.is_some(), records: memory.as_ref().is_some_and(|m| m.records()), english: cfg.lang() == config::Lang::En };

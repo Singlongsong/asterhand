@@ -1,6 +1,6 @@
 //! What the settings window shows and changes: the accounts, which of them is used, and how the user is heard. Everything else is in the
 //! settings file. Keys are kept apart from it, see `key::Safe`, and so is what is known about the user, see `memory`.
-use crate::config::{Api, AuthMode, Config, DEEPSEEK, FAST, GPT_LIVE, Lang, OPENAI, Provider, STANDARD, Speed, with_line};
+use crate::config::{ALIYUN, Api, AuthMode, Config, DEEPSEEK, FAST, GPT_LIVE, Lang, OPENAI, Provider, STANDARD, Speed, with_line};
 use crate::key::{Key, Safe};
 use crate::memory::{self, Memory};
 use crate::prompts::{Home, read_text, write_text};
@@ -19,6 +19,8 @@ pub enum Who {
     Plan,
     /// A key for OpenAI's API.
     Api,
+    /// A key for Alibaba Cloud Model Studio (百炼 / DashScope).
+    Aliyun,
 }
 
 impl Who {
@@ -27,6 +29,7 @@ impl Who {
             "deepseek" => Self::DeepSeek,
             "plan" => Self::Plan,
             "api" => Self::Api,
+            "aliyun" => Self::Aliyun,
             _ => return None,
         })
     }
@@ -36,11 +39,16 @@ impl Who {
             Self::DeepSeek => "deepseek",
             Self::Plan => "plan",
             Self::Api => "api",
+            Self::Aliyun => "aliyun",
         }
     }
 
     fn api(self) -> Api {
-        if self == Self::DeepSeek { Api::DeepSeek } else { Api::OpenAi }
+        match self {
+            Self::DeepSeek => Api::DeepSeek,
+            Self::Aliyun => Api::Aliyun,
+            _ => Api::OpenAi,
+        }
     }
 }
 
@@ -50,12 +58,13 @@ struct Has {
     deepseek: bool,
     plan: bool,
     api: bool,
+    aliyun: bool,
 }
 
 impl Has {
     fn of(cfg: &Config) -> Self {
         let key = |api: &str| cfg.named(api).is_ok_and(|p| cfg.key(&p.key_env).is_ok());
-        Self { deepseek: key(DEEPSEEK), plan: chatgpt::signed_in(), api: key(OPENAI) }
+        Self { deepseek: key(DEEPSEEK), plan: chatgpt::signed_in(), api: key(OPENAI), aliyun: key(ALIYUN) }
     }
 
     fn has(&self, who: Who) -> bool {
@@ -63,6 +72,7 @@ impl Has {
             Who::DeepSeek => self.deepseek,
             Who::Plan => self.plan,
             Who::Api => self.api,
+            Who::Aliyun => self.aliyun,
         }
     }
 }
@@ -71,6 +81,7 @@ impl Has {
 fn needs(p: &Provider) -> Who {
     match (p.api, p.auth) {
         (Api::DeepSeek, _) => Who::DeepSeek,
+        (Api::Aliyun, _) => Who::Aliyun,
         (Api::OpenAi, AuthMode::Chatgpt) => Who::Plan,
         (Api::OpenAi, AuthMode::ApiKey) => Who::Api,
     }
@@ -82,8 +93,12 @@ fn voice(p: &Provider, has: Has) -> Option<Who> {
     if !p.live.is_empty() && has.api {
         return Some(Who::Api);
     }
-    let wanted = if p.transcribe.trim().eq_ignore_ascii_case(DEEPSEEK) { Who::DeepSeek } else { Who::Api };
-    [wanted, Who::DeepSeek].into_iter().find(|w| has.has(*w))
+    let wanted = match p.transcribe.trim().to_lowercase().as_str() {
+        "deepseek" => Who::DeepSeek,
+        "aliyun" | "dashscope" | "bailian" => Who::Aliyun,
+        _ => Who::Api,
+    };
+    [wanted, Who::DeepSeek, Who::Api, Who::Aliyun].into_iter().find(|w| has.has(*w))
 }
 
 fn fit_to(p: &mut Provider, has: Has) {
@@ -96,6 +111,8 @@ fn fit_to(p: &mut Provider, has: Has) {
     }
     if v == Some(Who::DeepSeek) {
         p.transcribe = DEEPSEEK.into();
+    } else if v == Some(Who::Aliyun) {
+        p.transcribe = ALIYUN.into();
     }
 }
 
@@ -108,9 +125,10 @@ pub fn fit(cfg: &mut Config) {
 /// What can be used if this account is gone, the most similar one first.
 fn instead(gone: Who, has: Has) -> Option<Who> {
     let order = match gone {
-        Who::Plan => [Who::Api, Who::DeepSeek],
-        Who::Api => [Who::Plan, Who::DeepSeek],
-        Who::DeepSeek => [Who::Plan, Who::Api],
+        Who::Plan => [Who::Api, Who::DeepSeek, Who::Aliyun],
+        Who::Api => [Who::Plan, Who::DeepSeek, Who::Aliyun],
+        Who::DeepSeek => [Who::Plan, Who::Api, Who::Aliyun],
+        Who::Aliyun => [Who::Api, Who::Plan, Who::DeepSeek],
     };
     order.into_iter().find(|w| has.has(*w))
 }
@@ -124,8 +142,11 @@ fn text(s: &str) -> String {
 
 fn use_it(who: Who) -> Lines {
     let mut l = vec![("model".into(), "provider", text(who.api().name()))];
-    if who != Who::DeepSeek {
-        l.push(("provider.openai".into(), "auth", text(if who == Who::Plan { "chatgpt" } else { "api_key" })));
+    match who {
+        Who::Plan => l.push(("provider.openai".into(), "auth", text("chatgpt"))),
+        Who::Api => l.push(("provider.openai".into(), "auth", text("api_key"))),
+        Who::Aliyun => l.push(("provider.aliyun".into(), "auth", text("api_key"))),
+        Who::DeepSeek => {}
     }
     l
 }
@@ -150,6 +171,8 @@ fn talk(always: bool, cfg: &Config) -> Lines {
             Api::OpenAi if !p.live.is_empty() => &p.live,
             Api::OpenAi => GPT_LIVE,
             Api::DeepSeek => DEEPSEEK,
+            // Bailian's always-on speech is not wired in; it stays push-to-talk.
+            Api::Aliyun => "",
         };
         Some((format!("provider.{name}"), "live", text(live)))
     };
@@ -162,6 +185,7 @@ fn chosen(id: &str, value: &str, cfg: &Config) -> Option<Lines> {
     Some(match (id, value) {
         ("use", "gpt") => line("model", "provider", OPENAI),
         ("use", "deepseek") => line("model", "provider", DEEPSEEK),
+        ("use", "aliyun") => line("model", "provider", ALIYUN),
         ("voice", _) => hear_with(Who::named(value).filter(|w| *w != Who::Plan)?),
         // only OpenAI has two speeds
         ("speed", "fast" | "normal") => line(&format!("provider.{}", gpt(cfg)), "tier", if value == "fast" { FAST } else { STANDARD }),
@@ -214,24 +238,29 @@ impl Accounts {
         let has = Has::of(&cfg);
         let openai = cfg.named(OPENAI).unwrap_or_default();
         let account = needs(&openai);
-        let gives = |id: &str, name: &str, value: &str, options: [[&str; 2]; 2]| json!({"id": id, "name": name, "value": value, "options": options});
+        let gives = |id: &str, name: &str, value: &str, options: Vec<[&str; 2]>| json!({"id": id, "name": name, "value": value, "options": options});
+        let use_now = match cfg.provider.api {
+            Api::DeepSeek => "deepseek",
+            Api::Aliyun => "aliyun",
+            Api::OpenAi => "gpt",
+        };
         // what comes of it with the accounts there are
         let mut now = cfg.provider.clone();
         fit_to(&mut now, has);
         let mic = &cfg.audio.microphone;
         // the settings may name only a part of it
         let mic = mics.iter().find(|m| !mic.is_empty() && m.to_lowercase().contains(&mic.to_lowercase())).unwrap_or(mic);
-        let mut rows = vec![gives("use", "model", if cfg.provider.api == Api::DeepSeek { "deepseek" } else { "gpt" }, [["gpt", "GPT"], ["deepseek", "DeepSeek"]])];
+        let mut rows = vec![gives("use", "model", use_now, vec![["gpt", "GPT"], ["deepseek", "DeepSeek"], ["aliyun", "aliyun"]])];
         if cfg.provider.api == Api::OpenAi {
-            rows.push(gives("speed", "speed", if [FAST, "priority"].contains(&cfg.provider.tier.as_str()) { "fast" } else { "normal" }, [["normal", "normal"], ["fast", "quick"]]));
+            rows.push(gives("speed", "speed", if [FAST, "priority"].contains(&cfg.provider.tier.as_str()) { "fast" } else { "normal" }, vec![["normal", "normal"], ["fast", "quick"]]));
         }
-        rows.push(gives("pointer", "pointer", if cfg.mouse.speed == Speed::Slow { "slow" } else { "fast" }, [["slow", "slow"], ["fast", "fast"]]));
+        rows.push(gives("pointer", "pointer", if cfg.mouse.speed == Speed::Slow { "slow" } else { "fast" }, vec![["slow", "slow"], ["fast", "fast"]]));
         json!({
-            "use": if cfg.provider.api == Api::DeepSeek { "deepseek" } else { "gpt" },
+            "use": use_now,
             "gpt": account.name(),
             "registered": chatgpt::registered(),
             "voice": voice(&openai, has).map_or("", Who::name),
-            "acc": {"deepseek": has.deepseek, "plan": has.plan, "api": has.api},
+            "acc": {"deepseek": has.deepseek, "plan": has.plan, "api": has.api, "aliyun": has.aliyun},
             "lang": cfg.lang().name(),
             "rows": rows,
             "talk": {
@@ -444,8 +473,8 @@ mod tests {
     fn the_plan_is_heard_by_whoever_there_is() {
         let plan = || Provider { auth: AuthMode::Chatgpt, live: GPT_LIVE.into(), ..Default::default() };
         for (has, live, by) in [
-            (Has { plan: true, api: true, deepseek: true }, true, OPENAI),
-            (Has { plan: true, api: false, deepseek: true }, false, DEEPSEEK),
+            (Has { plan: true, api: true, deepseek: true, aliyun: false }, true, OPENAI),
+            (Has { plan: true, api: false, deepseek: true, aliyun: false }, false, DEEPSEEK),
             (Has { plan: true, ..Default::default() }, false, OPENAI),
         ] {
             let mut p = plan();
@@ -454,7 +483,7 @@ mod tests {
         }
         // whoever has chosen DeepSeek keeps it, and with a key of one's own nothing is changed
         let mut p = Provider { live: String::new(), transcribe: DEEPSEEK.into(), ..plan() };
-        assert_eq!(voice(&p, Has { plan: true, api: true, deepseek: true }), Some(Who::DeepSeek));
+        assert_eq!(voice(&p, Has { plan: true, api: true, deepseek: true, aliyun: false }), Some(Who::DeepSeek));
         p.auth = AuthMode::ApiKey;
         p.live = "x".into();
         fit_to(&mut p, Has::default());
@@ -463,7 +492,7 @@ mod tests {
 
     #[test]
     fn another_account_takes_over() {
-        let all = Has { deepseek: true, plan: true, api: true };
+        let all = Has { deepseek: true, plan: true, api: true, aliyun: false };
         assert_eq!(instead(Who::Plan, Has { plan: false, ..all }), Some(Who::Api));
         assert_eq!(instead(Who::DeepSeek, Has { deepseek: true, ..Default::default() }), None);
         assert_eq!(instead(Who::Api, Has { deepseek: true, ..Default::default() }), Some(Who::DeepSeek));

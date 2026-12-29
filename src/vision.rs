@@ -183,6 +183,38 @@ pub struct Vision {
     pub line: Option<Line>,
 }
 
+/// Bailian documents plain JSON-Schema function tools `{type, name, description, parameters}`; drop OpenAI's strict-mode flag.
+fn fit_aliyun_tools(mut list: Value) -> Value {
+    if let Some(items) = list.as_array_mut() {
+        for item in items {
+            if let Some(obj) = item.as_object_mut()
+                && obj.get("type").and_then(Value::as_str) == Some("function")
+            {
+                obj.remove("strict");
+            }
+        }
+    }
+    list
+}
+
+/// Bailian's `required` only forces a call when the list holds a single tool. With several tools it wants an
+/// `allowed_tools` object: every tool stays available and the model must call one of them.
+fn aliyun_tool_choice(list: &Value) -> Value {
+    let names: Vec<Value> = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let obj = item.as_object()?;
+            if obj.get("type")?.as_str()? != "function" {
+                return None;
+            }
+            Some(json!({"type": "function", "name": obj.get("name")?.as_str()?}))
+        })
+        .collect();
+    if names.len() <= 1 { json!("required") } else { json!({"type": "allowed_tools", "mode": "required", "tools": names}) }
+}
+
 /// Where the pieces of an answer come from.
 enum Pieces {
     Http { buf: Vec<u8>, stream: std::pin::Pin<Box<dyn futures_util::Stream<Item = reqwest::Result<bytes::Bytes>> + Send>> },
@@ -197,7 +229,8 @@ impl Pieces {
             Self::Http { buf, stream } => loop {
                 while let Some(p) = buf.iter().position(|&b| b == b'\n') {
                     let line: Vec<u8> = buf.drain(..=p).collect();
-                    if let Some(Ok(v)) = line.strip_prefix(b"data: ").map(serde_json::from_slice::<Value>) {
+                    let Some(data) = line.strip_prefix(b"data:") else { continue };
+                    if let Some(v) = serde_json::from_slice::<Value>(data.trim_ascii_start()).ok() {
                         return Ok(Some(v));
                     }
                 }
@@ -215,6 +248,8 @@ struct Call {
     id: String,
     name: String,
     args: String,
+    /// The full arguments have arrived. A call may be acted on before that, so `sent` does not tell this.
+    complete: bool,
     aimed: bool,
     sent: bool,
     grown: Option<Action>,
@@ -241,6 +276,7 @@ struct List {
     args: String,
     /// So many of its steps are in `all` already.
     counted: usize,
+    complete: bool,
 }
 
 impl Reader {
@@ -270,7 +306,7 @@ impl Reader {
                 self.all.push((s("call_id"), s("name")));
                 // a wish of the user counts wherever it stands
                 if !self.over() || aside(&s("name")) {
-                    self.calls.push(Call { item: s("id"), id: s("call_id"), name: s("name"), args: String::new(), aimed: false, sent: false, grown: None });
+                    self.calls.push(Call { item: s("id"), id: s("call_id"), name: s("name"), args: String::new(), complete: false, aimed: false, sent: false, grown: None });
                     if self.calls.len() > 1 {
                         on(ModelEv::Coming);
                     }
@@ -291,6 +327,9 @@ impl Reader {
         };
         if let Some(n) = self.lists.iter().position(|l| l.item == id) {
             add(&mut self.lists[n].args);
+            if finished {
+                self.lists[n].complete = true;
+            }
             let List { call, args, .. } = self.lists[n].clone();
             if self.lenient && finished && steps(&args).is_empty() {
                 self.all.push((call.clone(), ACT.into()));
@@ -314,7 +353,7 @@ impl Reader {
                         if self.over() && !aside(&name) {
                             continue;
                         }
-                        self.calls.push(Call { item, id: call.clone(), name, args: String::new(), aimed: false, sent: false, grown: None });
+                        self.calls.push(Call { item, id: call.clone(), name, args: String::new(), complete: whole, aimed: false, sent: false, grown: None });
                         self.calls.len() - 1
                     }
                 };
@@ -333,7 +372,32 @@ impl Reader {
         }
         let Some(k) = self.calls.iter().position(|c| c.item == id) else { return Ok(()) };
         add(&mut self.calls[k].args);
+        if finished {
+            self.calls[k].complete = true;
+        }
         self.advance(k, finished, on)
+    }
+
+    /// Some gateways do not send function-call argument events while a response streams: the finished function calls
+    /// appear only in `response.completed.response.output`. Take in every call there that did not already arrive in full.
+    pub fn finish(&mut self, output: &[Value], on: &mut impl FnMut(ModelEv)) -> Result<()> {
+        for item in output.iter().filter(|i| i["type"] == "function_call") {
+            let Some(id) = item["id"].as_str().filter(|s| !s.is_empty()).or_else(|| item["call_id"].as_str()) else { continue };
+            let args = item["arguments"].as_str().unwrap_or("{}");
+            if let Some(n) = self.lists.iter().position(|l| l.item == id) {
+                if self.lists[n].complete {
+                    continue;
+                }
+            } else if let Some(k) = self.calls.iter().position(|c| c.item == id) {
+                if self.calls[k].complete {
+                    continue;
+                }
+            } else {
+                self.feed(&json!({"type": "response.output_item.added", "item": item}), on)?;
+            }
+            self.feed(&json!({"type": "response.function_call_arguments.done", "item_id": id, "arguments": args}), on)?;
+        }
+        Ok(())
     }
 
     /// More of this call has arrived.
@@ -387,7 +451,7 @@ impl Vision {
     pub fn size(&self, f: &Frame, small: bool) -> (u32, u32) {
         match self.provider.api {
             _ if small => f.size_in(self.provider.small_height),
-            Api::OpenAi => f.size_in(FULL),
+            Api::OpenAi | Api::Aliyun => f.size_in(FULL),
             Api::DeepSeek => crops::kept(f.w, f.h, 1.0),
         }
     }
@@ -445,35 +509,74 @@ impl Vision {
 
     fn body(&self, a: &Ask, see: &Pictures) -> Value {
         let m = &self.provider;
+        let openai = m.api == Api::OpenAi;
+        let aliyun = m.api == Api::Aliyun;
         // OpenAI remembers the conversation: the setting it began with stays, or everything before would have to be read anew
-        let remembers = m.api == Api::OpenAi;
+        let remembers = openai;
         // a quick question has to be quick
-        let effort = if !remembers && (a.frame.is_none() || a.plain) { "none" } else if a.think && (a.link.is_none() || !remembers) { &m.think } else { &m.effort };
+        let effort = if aliyun {
+            // Every Aliyun request is self-contained, so its thinking level can be chosen per request.
+            if a.frame.is_none() || a.plain {
+                "none"
+            } else if a.think {
+                &m.think
+            } else {
+                &m.effort
+            }
+        } else if !remembers && (a.frame.is_none() || a.plain) {
+            "none"
+        } else if a.think && (a.link.is_none() || !remembers) {
+            &m.think
+        } else {
+            &m.effort
+        };
         let mut b = json!({"model": m.model, "stream": true, "reasoning": {"effort": effort}, "tool_choice": "required"});
         let mut set = |k: &str, v: Value| drop(b.as_object_mut().expect("object").insert(k.into(), v));
-        if remembers {
+        if openai {
             set("store", json!(false));
             set("service_tier", json!(m.tier));
             set("parallel_tool_calls", json!(a.frame.is_some()));
+        } else if aliyun {
+            // Bailian accepts `store`, but not OpenAI's `service_tier`. It keeps no state for us; the HTTP line replays the conversation.
+            set("store", json!(false));
         }
         if a.frame.is_none() {
             set("instructions", json!(self.prompts.quick(a.marks.0, a.marks.1, self.case.whole && !a.open)));
-            set("tools", quick_tools(&self.prompts, a.marks.0, a.marks.1));
+            let list = quick_tools(&self.prompts, a.marks.0, a.marks.1);
+            let list = if aliyun { fit_aliyun_tools(list) } else { list };
+            if aliyun {
+                let choice = aliyun_tool_choice(&list);
+                set("tools", list);
+                set("tool_choice", choice);
+            } else {
+                set("tools", list);
+            }
             set("input", json!(a.text));
             return b;
         }
         let mut input = vec![];
         if let Some(l) = &a.link {
             if let Some(p) = &l.from {
-                set("previous_response_id", json!(p.response));
+                // For Aliyun this is read, and removed, by `Line::telling_all`, which rebuilds the whole input itself.
+                if openai || aliyun {
+                    set("previous_response_id", json!(p.response));
+                }
             }
             input.extend(l.results.iter().map(|(id, r)| json!({"type": "function_call_output", "call_id": id, "output": r})));
-            if remembers && a.think != l.thinking {
+            if openai && a.think != l.thinking {
                 input.push(json!({"type": "configuration_update", "reasoning": {"effort": if a.think { &m.think } else { &m.effort }}}));
             }
         }
         let mut content = vec![json!({"type": "input_text", "text": a.text})];
-        let picture = |text: String, url: &str| [json!({"type": "input_text", "text": text}), json!({"type": "input_image", "image_url": url, "detail": "original"})];
+        let picture = |text: String, url: &str| {
+            let image = if openai {
+                json!({"type": "input_image", "image_url": url, "detail": "original"})
+            } else {
+                // Bailian takes `image_url` as the Data URI string itself and documents no OpenAI `detail` hint.
+                json!({"type": "input_image", "image_url": url})
+            };
+            [json!({"type": "input_text", "text": text}), image]
+        };
         for (id, url) in &see.back {
             content.extend(picture(format!("Earlier screen {id}, only to look at:"), url));
         }
@@ -497,7 +600,15 @@ impl Vision {
         }
         input.push(json!({"role": "user", "content": content}));
         set("instructions", json!(self.prompts.main(self.case)));
-        set("tools", tools(&self.prompts, self.case));
+        let list = tools(&self.prompts, self.case);
+        let list = if aliyun { fit_aliyun_tools(list) } else { list };
+        if aliyun {
+            let choice = aliyun_tool_choice(&list);
+            set("tools", list);
+            set("tool_choice", choice);
+        } else {
+            set("tools", list);
+        }
         set("input", json!(input));
         b
     }
@@ -550,11 +661,22 @@ impl Vision {
 
     async fn wished(&self, text: String, hold: Hold) -> Result<Change> {
         let (m, openai) = (&self.provider, self.provider.api == Api::OpenAi);
+        let aliyun = m.api == Api::Aliyun;
         // the plan answers in no other way than piece by piece
+        let mut tools = wish_tools(&self.prompts);
+        let choice = if aliyun {
+            tools = fit_aliyun_tools(tools);
+            aliyun_tool_choice(&tools)
+        } else {
+            json!("required")
+        };
         let mut body = json!({"model": m.model, "stream": true, "reasoning": {"effort": if openai { &m.effort } else { "none" }}, "tool_choice": "required",
-            "instructions": self.prompts.note("remember", &[]), "tools": wish_tools(&self.prompts), "input": text});
+            "instructions": self.prompts.note("remember", &[]), "tools": tools, "input": text});
+        body["tool_choice"] = choice;
         if openai {
             (body["store"], body["service_tier"]) = (json!(false), json!(m.tier));
+        } else if aliyun {
+            body["store"] = json!(false);
         }
         if let Some(p) = self.auth.plan() {
             p.fit(&mut body)?;
@@ -566,6 +688,10 @@ impl Vision {
                 "response.function_call_arguments.done" => change = e["arguments"].as_str().and_then(wish),
                 "response.completed" => {
                     let r = &e["response"];
+                    // Some compatible gateways deliver the finished function call only in the completed response.
+                    if change.is_none() && aliyun {
+                        change = r["output"].as_array().into_iter().flatten().filter(|o| o["type"] == "function_call").find_map(|o| o["arguments"].as_str().and_then(wish));
+                    }
                     let (plan, tier) = (self.auth.plan().is_some(), r["service_tier"].as_str().unwrap_or(&m.tier));
                     let worth = token_cost(&m.model, &m.price, if plan { &m.tier } else { tier }, &r["usage"]);
                     let mut info = json!({"model": m.model, "wishes": true, "usage": r["usage"]});
@@ -721,6 +847,31 @@ impl Vision {
             match e["type"].as_str().unwrap_or("") {
                 ty @ ("response.completed" | "response.incomplete" | "response.failed") => {
                     let r = &e["response"];
+                    if ty == "response.completed"
+                        && let Some(output) = r["output"].as_array()
+                    {
+                        // Some compatible gateways skip the per-argument SSE events and deliver finished
+                        // function calls only here. Feed those in as if they had streamed as usual.
+                        let mut came = vec![];
+                        let read = reader.finish(output, &mut |ev| came.push(ev));
+                        for ev in came {
+                            let small = match &ev {
+                                ModelEv::Call { action, target: Some(t), .. } => t.small | row.close(action.point(), size.0),
+                                _ => false,
+                            };
+                            match (ev, twice.as_ref().filter(|_| small)) {
+                                (ModelEv::Call { action, call, target: Some(t) }, Some((whole, f)))
+                                    if let Some(h) = hold.as_ref().map(|h| (0..VOTES).filter_map(|_| h.another(&self.provider.model, "", 0)).collect::<Vec<_>>()).filter(|h| !h.is_empty()) =>
+                                {
+                                    later.push_back(Box::pin(self.clone().look_twice(*whole, f.clone(), action, call, t, h, looked.clone())));
+                                }
+                                (ModelEv::Aim { .. }, _) if !later.is_empty() => {}
+                                (ev, _) if later.is_empty() || matches!(ev, ModelEv::Coming) => on(*size, ev),
+                                (ev, _) => later.push_back(Box::pin(std::future::ready(ev))),
+                            }
+                        }
+                        read?;
+                    }
                     let tier = r["service_tier"].as_str().unwrap_or(&self.provider.tier).to_string();
                     // the plan does not say which tier it used, so its worth is reckoned by the one asked for
                     let paid = if self.auth.plan().is_some() { &self.provider.tier } else { &tier };
@@ -903,6 +1054,26 @@ mod tests {
             r.feed(&json!({"type": "response.function_call_arguments.done", "item_id": id, "arguments": args}), &mut on).unwrap();
         }
         out
+    }
+
+    #[test]
+    fn finished_calls_in_completed_output_are_recovered() {
+        let args = r#"{"steps":[{"do":"click","x":10,"y":20}]}"#;
+        // The gateway only announced the call, then sent no argument events and put the finished item in response.output.
+        let mut r = Reader::default();
+        let mut got = vec![];
+        r.feed(&json!({"type": "response.output_item.added", "item": {"type": "function_call", "id": "fc_9", "call_id": "call_9", "name": ACT}}), &mut |e| got.push(e)).unwrap();
+        r.finish(&[json!({"type": "function_call", "id": "fc_9", "call_id": "call_9", "name": ACT, "arguments": args})], &mut |e| got.push(e)).unwrap();
+        assert!(got.iter().any(|e| matches!(e, ModelEv::Call { action, call, .. } if call == "call_9" && action.describe() == "click(10, 20)")), "got {}", got.len());
+        // Calling finish again with the same output does nothing: a finished call is never carried out twice.
+        let before = got.len();
+        r.finish(&[json!({"type": "function_call", "id": "fc_9", "call_id": "call_9", "name": ACT, "arguments": args})], &mut |e| got.push(e)).unwrap();
+        assert_eq!(got.len(), before);
+        // A gateway that streams no events at all and only sends the completed item still gets its tool call read.
+        let mut quiet = Reader::default();
+        let mut got = vec![];
+        quiet.finish(&[json!({"type": "function_call", "id": "fc_10", "call_id": "call_10", "name": "reply", "arguments": r#"{"x":null,"y":null,"size":"auto","color":"auto","plate":"auto","stay":"keep","text":"好了","finished":true}"#})], &mut |e| got.push(e)).unwrap();
+        assert!(got.iter().any(|e| matches!(e, ModelEv::Call { action, call, .. } if call == "call_10" && action.describe().contains("reply"))), "got {}", got.len());
     }
 
     const LABEL: &str = r#"{"id":"t1","x":700,"y":80,"with":"c1","size":"auto","color":"auto","plate":"auto","stay":"keep","text":"点这里"}"#;

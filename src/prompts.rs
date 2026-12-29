@@ -44,7 +44,8 @@ const ENGLISH: &str = "english";
 
 /// What a provider of this make is delivered with.
 fn texts_for(api: Api) -> &'static [Text] {
-    if api == Api::OpenAi { &FOR_OPENAI } else { &FOR_DEEPSEEK }
+    // Alibaba Cloud Bailian speaks the Responses protocol, so it gets the OpenAI-style prompt set as its starting point.
+    if api == Api::DeepSeek { &FOR_DEEPSEEK } else { &FOR_OPENAI }
 }
 
 /// One of ours, as it was delivered.

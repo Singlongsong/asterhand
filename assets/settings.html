@@ -153,10 +153,10 @@ button.row:active kbd,.keys.new kbd{transform:translateY(2px);box-shadow:0 0 0 1
 <main id="page"></main>
 <script>
 "use strict";
-const NAMES = { deepseek: "DeepSeek", api: "OpenAI API" };
+const NAMES = { deepseek: "DeepSeek", api: "OpenAI API", aliyun: "阿里云百炼" };
 const WORDS = {
   zh: {
-    plan: "ChatGPT 订阅", switchPlan: "更换账号或工作区", next: "继续", skip: "跳过", start: "开始", back: "返回", done: "完成", cancel: "取消", later: "稍后",
+    plan: "ChatGPT 订阅", aliyun: "阿里云百炼", switchPlan: "更换账号或工作区", next: "继续", skip: "跳过", start: "开始", back: "返回", done: "完成", cancel: "取消", later: "稍后",
     connect: "连接", connecting: "正在连接…", connected: "已连接", connectTitle: "连接账号", getKey: "获取 API Key", paste: "粘贴", privacy: "隐私", browser: "在浏览器中继续", plango: "使用 ChatGPT 继续", planok: "已连接 ChatGPT 订阅", usage: "管理用量", swap: "更换 API Key", cut: "断开连接", out: "退出登录", balance: "余额",
     model: "模型", speed: "速度", normal: "普通", quick: "快速", pointer: "鼠标速度", slow: "慢", fast: "快", language: "语言", prefs: "偏好", account: "账号", reset: "恢复默认", resetSure: "恢复默认设置？", restore: "恢复", restored: "已恢复", agent: "让 AI 帮你改", copied: "已复制",
     mic: "麦克风", mics: "系统默认", nomic: "没有麦克风", quiet: "没有声音", way: "说话方式", key: "按住说话", open: "直接说话", hot: "快捷键", press: "按下想用的键", badkey: "这个键不能用", hears: "语音识别", off: "关闭",
@@ -165,7 +165,7 @@ const WORDS = {
     ideas: [["干活更积极", "干活更积极"], ["少说话", "少说话"], ["多等我确认", "多等我确认，动手前先问我"], ["主要教我怎么做", "主要教我怎么做，不要替我操作"], ["默认用…浏览器", "默认用 … 浏览器"]],
   },
   en: {
-    plan: "ChatGPT plan", switchPlan: "Switch account or workspace", next: "Continue", skip: "Skip", start: "Start", back: "Back", done: "Done", cancel: "Cancel", later: "Later",
+    plan: "ChatGPT plan", aliyun: "Alibaba Bailian", switchPlan: "Switch account or workspace", next: "Continue", skip: "Skip", start: "Start", back: "Back", done: "Done", cancel: "Cancel", later: "Later",
     connect: "Connect", connecting: "Connecting…", connected: "Connected", connectTitle: "Connect an account", getKey: "Get an API key", paste: "Paste", privacy: "Privacy", browser: "Continue in your browser", plango: "Continue with ChatGPT", planok: "ChatGPT plan connected", usage: "Manage usage", swap: "Change API key", cut: "Disconnect", out: "Sign out", balance: "Balance",
     model: "Model", speed: "Speed", normal: "Normal", quick: "Fast", pointer: "Pointer speed", slow: "Slow", fast: "Fast", language: "Language", prefs: "Preferences", account: "Account", reset: "Restore defaults", resetSure: "Restore defaults?", restore: "Restore", restored: "Restored", agent: "Let your AI change it", copied: "Copied",
     mic: "Microphone", mics: "System default", nomic: "No microphone", quiet: "No sound", way: "How to talk", key: "Hold to talk", open: "Just talk", hot: "Shortcut", press: "Press a key", badkey: "This key can’t be used", hears: "Speech recognition", off: "Off",
@@ -197,7 +197,7 @@ let view = { page: "", from: "first", who: "deepseek", look: "", pick: false, se
 let balance = "", heard = 0, fresh = "", hearing = false;
 
 const w = (k) => WORDS[state.lang][k] ?? k;
-const name = (who) => (who === "plan" ? w("plan") : NAMES[who]);
+const name = (who) => (who === "plan" || who === "aliyun" ? w(who) : NAMES[who]);
 
 // --- building ---
 
@@ -242,7 +242,7 @@ function mics() {
     el("button", { class: "row" + chosen("mic" + i), id: "mic-" + i, "aria-pressed": String(m === t.mic), onclick: () => { t.mic = m; choose("mic", m, "", "mic" + i); } }, el("span", { class: "fill" }, m || w("mics")), m === t.mic && [bars(), icon("on")])));
 }
 
-const tiles = () => el("div", { class: "two", role: "group", "aria-label": w("way") }, ["key", "open"].map((m) =>
+const tiles = () => el("div", { class: "two", role: "group", "aria-label": w("way") }, ["key", "open"].filter((m) => m === "key" || state.use !== "aliyun").map((m) =>
   el("button", { class: "tile", id: "way-" + m, "aria-pressed": String(state.talk.mode === m), onclick: () => { if (state.talk.mode === m) return; state.talk.mode = m; choose("mode", m); } }, el("span", { html: TILE[m] }), w(m))));
 
 const hotkey = () => el("button", { class: "row" + (state.talk.mode === "key" ? "" : " dim"), id: "hot", disabled: state.talk.mode !== "key", onclick: grab }, el("span", { class: "fill" }, w("hot")),
@@ -269,7 +269,7 @@ const space = (h) => el("div", { style: `height:${h}px;flex:none` });
 // --- the pages ---
 
 const gpt = () => state.use === "gpt";
-const any = () => state.acc.deepseek || state.acc.plan || state.acc.api;
+const any = () => state.acc.deepseek || state.acc.plan || state.acc.api || state.acc.aliyun;
 const ask = (who, from) => move({ page: who === "plan" ? "login" : "key", who, from });
 const langs = () => ({ id: "lang", name: "language", value: state.lang, options: [["zh", "中文"], ["en", "English"]] });
 
@@ -287,7 +287,7 @@ const PAGES = {
   first: () => [
     space(140),
     el("h1", { class: "center" }, w("connectTitle")),
-    el("div", { class: "rows", style: "margin-top:24px" }, ["deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") }, el("span", { class: "fill" }, name(who)), icon("more")))),
+    el("div", { class: "rows", style: "margin-top:24px" }, ["aliyun", "deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") }, el("span", { class: "fill" }, name(who)), icon("more")))),
     el("div", { class: "end" }, dots(0)),
   ],
 
@@ -317,9 +317,9 @@ const PAGES = {
     space(90),
     el("div", { class: "said", role: "status" }, view.said && el("span", {}, view.said)),
     el("div", { class: "rows close", style: "margin-top:4px" },
-      state.rows.filter((r) => r.id !== "pointer").map(choice), choice(ways()), hotkey(), micRow(), state.rows.filter((r) => r.id === "pointer").map(choice),
+      state.rows.filter((r) => r.id !== "pointer").map(choice), ...(state.use === "aliyun" ? [] : [choice(ways())]), hotkey(), micRow(), state.rows.filter((r) => r.id === "pointer").map(choice),
       state.prefs && el("button", { class: "row", id: "prefs", onclick: () => move({ page: "prefs" }) }, el("span", {}, w("prefs")), el("span", { class: "note" }, state.prefs.lines.length || ""), icon("more")),
-      el("button", { class: "row", id: "account", onclick: () => move({ page: "account", look: state.use }) }, el("span", {}, w("account")), el("span", { class: "note" }, gpt() ? (state.acc[state.gpt] ? name(state.gpt) : w("connect")) : state.acc.deepseek ? w("connected") : w("connect")), icon("more")),
+      el("button", { class: "row", id: "account", onclick: () => move({ page: "account", look: state.use }) }, el("span", {}, w("account")), el("span", { class: "note" }, gpt() ? (state.acc[state.gpt] ? name(state.gpt) : w("connect")) : state.use === "aliyun" ? (state.acc.aliyun ? name("aliyun") : w("connect")) : state.acc.deepseek ? w("connected") : w("connect")), icon("more")),
       el("div", { class: "row" }, el("span", { class: "fill", style: "flex:1" }, w("language")), seg(langs()))),
     el("div", { class: "foot" }, sure("reset", "resetSure", "restore", () => { tell("reset"); say(w("restored")); }) || [text(w("reset"), () => move({ sure: "reset" }), { id: "reset" }), el("span", { style: "flex:1" }), text(w("agent"), () => { tell("agent"); say(w("copied")); }, { id: "agent" })]),
     micList(),
@@ -369,16 +369,20 @@ const PAGES = {
   },
 
   account: () => {
-    const mine = view.look === "gpt", plan = mine && state.gpt === "plan", there = mine ? state.acc[state.gpt] : state.acc.deepseek, who = mine ? state.gpt : "deepseek";
+    const aliyun = view.look === "aliyun", mine = view.look === "gpt", plan = mine && state.gpt === "plan";
+    const who = aliyun ? "aliyun" : mine ? state.gpt : "deepseek";
+    const there = !!state.acc[who];
     return [
-      el("h1", {}, mine ? "GPT" : "DeepSeek"),
+      el("h1", {}, aliyun ? name("aliyun") : mine ? "GPT" : "DeepSeek"),
       el("div", { class: "rows", style: "margin-top:20px" },
-        mine
+        aliyun
+          ? accountRow("aliyun", state.use === "aliyun" && there, there, () => (there ? state.use !== "aliyun" && choose("use", "aliyun", "", "aliyun") : ask("aliyun", "account")))
+          : mine
           ? ["plan", "api"].map((x) => accountRow(x, state.gpt === x && state.acc[x], state.acc[x], () => (state.acc[x] ? state.gpt !== x && choose("gpt", x, "", x) : ask(x, "account"))))
-          : accountRow("deepseek", state.acc.deepseek, state.acc.deepseek, () => state.acc.deepseek || ask("deepseek", "account")),
+          : accountRow("deepseek", state.use === "deepseek" && there, there, () => there || ask("deepseek", "account")),
         plan && there && el("button", { class: "row", id: "switch-plan", onclick: () => ask("plan", "account") }, el("span", { class: "fill" }, w("switchPlan")), icon("more")),
         plan && there && el("button", { class: "row", id: "voice", onclick: () => move({ page: "voice" }) }, el("span", {}, w("hears")), el("span", { class: "note" }, state.voice ? name(state.voice) : w("off")), icon("more")),
-        !mine && there && balance && el("div", { class: "row" }, el("span", { class: "fill" }, w("balance")), el("span", { class: "note" }, balance))),
+        !mine && !aliyun && there && balance && el("div", { class: "row" }, el("span", { class: "fill" }, w("balance")), el("span", { class: "note" }, balance))),
       there && el("div", { class: "low" },
         plan ? text(w("usage"), () => tell("open", { what: "usage" })) : text(w("swap"), () => ask(who, "account")),
         text(w(plan ? "out" : "cut"), () => tell("cut", { who }), { id: "cut" })),
@@ -435,7 +439,7 @@ const PAGES = {
 
   voice: () => [
     el("h1", {}, w("hears")),
-    el("div", { class: "rows", style: "margin-top:20px" }, ["deepseek", "api"].map((who) => accountRow(who, state.voice === who, state.acc[who], () => (state.acc[who] ? (choose("voice", who, "", who), view.setup && leave()) : ask(who, "voice"))))),
+    el("div", { class: "rows", style: "margin-top:20px" }, ["deepseek", "api", "aliyun"].map((who) => accountRow(who, state.voice === who, state.acc[who], () => (state.acc[who] ? (choose("voice", who, "", who), view.setup && leave()) : ask(who, "voice"))))),
     view.setup && text(w("later"), leave, { class: "txt end", style: "align-self:center" }),
   ],
 };
@@ -469,6 +473,7 @@ function choose(id, value, words, mark) {
   if (id === "use") {
     const who = value === "deepseek" ? "deepseek" : state.acc[state.gpt] ? state.gpt : state.acc.plan ? "plan" : state.acc.api ? "api" : "";
     if (value === "deepseek" && !state.acc.deepseek) return ask("deepseek", "home");
+    if (value === "aliyun" && !state.acc.aliyun) return ask("aliyun", "home");
     if (value === "gpt" && !who) return move({ page: "account", look: "gpt" });
     if (value === "gpt" && who !== state.gpt) tell("set", { id: "gpt", value: who });
   }
@@ -575,7 +580,7 @@ const SAYS = {
     if (start) return move(state.first ? { page: "hello", setup: true } : { page: any() ? "home" : "first", setup: !any() });
     if (view.setup) return draw();
     if (!any() && view.page !== "key" && view.page !== "login") return move({ page: "first", setup: true });
-    if (view.page === "account" && !(view.look === "gpt" ? state.acc.plan || state.acc.api : state.acc.deepseek)) return move({ page: "home" });
+    if (view.page === "account" && !(view.look === "gpt" ? state.acc.plan || state.acc.api : view.look === "aliyun" ? state.acc.aliyun : state.acc.deepseek)) return move({ page: "home" });
     if (view.page === "prefs" && document.activeElement?.tagName === "INPUT") return; // not while somebody types
     draw();
   },

@@ -10,6 +10,7 @@ use crate::log::Log;
 use crate::level_meter::VOICE;
 use crate::write_along::Along;
 use anyhow::{Context, Result, bail};
+use base64::Engine as _;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use std::sync::OnceLock;
@@ -118,12 +119,44 @@ fn request(to: &Transcribe) -> (String, Vec<(&str, &str)>) {
         }
         // nothing can be chosen there
         Api::DeepSeek => (at(&to.url, "v1/tools/asr"), vec![]),
+        // Qwen3-ASR-Flash is called through OpenAI-compatible Chat Completions with inline audio. `one` builds its JSON body.
+        Api::Aliyun => (at(&to.url, "chat/completions"), vec![]),
     }
 }
 
 /// The words in the answer.
 fn text(answer: &Value) -> Option<String> {
     Some(answer["text"].as_str()?.trim().into())
+}
+
+/// Qwen3-ASR-Flash answers like a chat completion: `choices[0].message.content`, usually a string, sometimes text parts.
+fn aliyun_text(answer: &Value) -> Option<String> {
+    let content = &answer["choices"][0]["message"]["content"];
+    let said = match content {
+        Value::String(s) => s.clone(),
+        Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str().or_else(|| p.as_str())).collect::<Vec<_>>().join(""),
+        _ => return None,
+    };
+    let said = said.trim();
+    (!said.is_empty()).then(|| said.to_string())
+}
+
+/// One recording as Bailian's Qwen3-ASR-Flash expects it: base64 WAV as an `input_audio` Data URL in a user message.
+fn aliyun_body(to: &Transcribe, sound: &[i16]) -> Value {
+    let audio = format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav(sound)));
+    let mut options = json!({"enable_itn": true});
+    // The service takes one language hint at a time. With several expected languages, let it detect by itself.
+    if let [one] = to.languages.as_slice() {
+        options["language"] = json!(one.trim().to_lowercase());
+    }
+    let mut messages = vec![];
+    // Free-form background and proper nouns are passed as a system message. The service does not accept role instructions here.
+    let terms: Vec<&str> = to.keywords.iter().map(|k| k.trim()).filter(|k| !k.is_empty()).collect();
+    if !terms.is_empty() {
+        messages.push(json!({"role": "system", "content": format!("以下是语音中可能出现的专有名词：{}", terms.join("、"))}));
+    }
+    messages.push(json!({"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio}}]}));
+    json!({"model": to.model, "messages": messages, "stream": false, "asr_options": options})
 }
 
 /// After so many failures in a row, and no success, nobody writes along any more: whatever stands between us and OpenAI does not let it through.
@@ -201,9 +234,13 @@ impl Transcriber {
 
     async fn one(&self, sound: &[i16], ledger: &Ledger) -> Result<String> {
         let (url, fields) = request(&self.to);
-        let body = bytes::Bytes::from(form(&fields, &wav(sound)));
+        let (body, content_type) = if self.to.api == Api::Aliyun {
+            (bytes::Bytes::from(serde_json::to_vec(&aliyun_body(&self.to, sound))?), "application/json".to_string())
+        } else {
+            (bytes::Bytes::from(form(&fields, &wav(sound))), format!("multipart/form-data; boundary={BOUNDARY}"))
+        };
         let ask = async || -> Result<(reqwest::StatusCode, String)> {
-            let r = self.http.post(&url).header("Authorization", self.key.bearer()).header("Content-Type", format!("multipart/form-data; boundary={BOUNDARY}")).body(body.clone()).send();
+            let r = self.http.post(&url).header("Authorization", self.key.bearer()).header("Content-Type", &content_type).body(body.clone()).send();
             let r = tokio::time::timeout(PATIENCE, r).await.context("请求超时")??;
             Ok((r.status(), tokio::time::timeout(PATIENCE, r.text()).await.context("回答中断")??))
         };
@@ -219,7 +256,9 @@ impl Transcriber {
         }
         let seconds = sound.len() as f64 / RATE as f64;
         ledger.charge("transcribe", seconds / 3600.0 * self.to.usd_per_hour, json!({"model": self.name(), "seconds": seconds}));
-        serde_json::from_str(&answer).ok().as_ref().and_then(text).context("响应中没有文字")
+        let parsed: Value = serde_json::from_str(&answer).context("响应没有文字")?;
+        let said = if self.to.api == Api::Aliyun { aliyun_text(&parsed) } else { text(&parsed) };
+        said.context("响应中没有文字")
     }
 }
 
@@ -411,5 +450,29 @@ pub mod tests {
         let e = format!("{:#}", s.write_down(&speech(1.0), &d.ledger, &d.log).await.unwrap_err());
         assert!(e.contains("401") && e.contains("[key]") && !e.contains("secret-key"), "{e}");
         assert!(got.recv().await.is_some() && got.try_recv().is_err(), "asked once");
+    }
+
+    #[test]
+    fn aliyun_body_is_an_inline_wav_chat_completion() {
+        let t = Transcribe { model: "qwen3-asr-flash".into(), languages: vec!["zh".into()], keywords: vec!["记事本".into()], ..to(Api::Aliyun, "http://example/") };
+        let sound = speech(0.1);
+        let b = aliyun_body(&t, &sound);
+        assert_eq!((&b["model"], &b["stream"], &b["asr_options"]["language"], &b["asr_options"]["enable_itn"]), (&json!("qwen3-asr-flash"), &json!(false), &json!("zh"), &json!(true)));
+        assert_eq!(b["messages"][0]["role"], "system");
+        assert!(b["messages"][0]["content"].as_str().unwrap().contains("记事本"));
+        assert_eq!(b["messages"][1]["role"], "user");
+        let data = b["messages"][1]["content"][0]["input_audio"]["data"].as_str().unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(data.strip_prefix("data:audio/wav;base64,").unwrap()).unwrap();
+        assert_eq!((b["messages"][1]["content"][0]["type"].as_str(), bytes), (Some("input_audio"), wav(&sound)));
+        // Several expected languages: no single-language hint.
+        let both = aliyun_body(&Transcribe { languages: vec!["zh".into(), "en".into()], ..t }, &sound);
+        assert!(both["asr_options"].get("language").is_none());
+    }
+
+    #[test]
+    fn aliyun_answer_is_read_from_chat_choices() {
+        assert_eq!(aliyun_text(&json!({"choices": [{"message": {"role": "assistant", "content": " 打开记事本。 "}}]})).as_deref(), Some("打开记事本。"));
+        assert_eq!(aliyun_text(&json!({"choices": [{"message": {"content": [{"type": "text", "text": "打开"}]}}]})).as_deref(), Some("打开"));
+        assert!(aliyun_text(&json!({"choices": []})).is_none() && aliyun_text(&json!({"error": "bad"})).is_none());
     }
 }

@@ -108,6 +108,8 @@ pub const OPENAI: &str = "openai";
 /// What listens all the time when OpenAI does it.
 pub const GPT_LIVE: &str = "gpt-live-1.2";
 pub const DEEPSEEK: &str = "deepseek";
+/// Alibaba Cloud Model Studio (百炼 / DashScope), through its OpenAI-compatible Responses API.
+pub const ALIYUN: &str = "aliyun";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Api {
@@ -115,15 +117,25 @@ pub enum Api {
     OpenAi,
     /// Remembers nothing: every question brings the whole conversation along.
     DeepSeek,
+    /// Alibaba Cloud Bailian: stateless Responses requests over HTTP, plus Qwen3-ASR through Chat Completions.
+    Aliyun,
 }
 
 impl Api {
     pub fn named(name: &str) -> Option<Self> {
-        [(OPENAI, Self::OpenAi), (DEEPSEEK, Self::DeepSeek)].into_iter().find(|(n, _)| n.eq_ignore_ascii_case(name.trim())).map(|(_, a)| a)
+        let name = name.trim();
+        if name.eq_ignore_ascii_case("dashscope") || name.eq_ignore_ascii_case("bailian") {
+            return Some(Self::Aliyun);
+        }
+        [(OPENAI, Self::OpenAi), (DEEPSEEK, Self::DeepSeek), (ALIYUN, Self::Aliyun)].into_iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, a)| a)
     }
 
     pub fn name(self) -> &'static str {
-        if self == Self::OpenAi { OPENAI } else { DEEPSEEK }
+        match self {
+            Self::OpenAi => OPENAI,
+            Self::DeepSeek => DEEPSEEK,
+            Self::Aliyun => ALIYUN,
+        }
     }
 }
 
@@ -139,6 +151,8 @@ pub enum AuthMode {
 /// The only address a ChatGPT token may be sent to.
 pub const OPENAI_URL: &str = "https://api.openai.com/v1";
 const DEEPSEEK_URL: &str = "https://api.deepseek.com";
+/// Beijing region. Another region or a dedicated Model Studio workspace can be set with `[provider.aliyun] url`.
+pub const ALIYUN_URL: &str = "https://dashscope.aliyuncs.com/compatible-mode/v1";
 
 lines!(ProviderLines {
     api: String,
@@ -221,6 +235,10 @@ impl Provider {
             Api::DeepSeek => Self {
                 name: s(DEEPSEEK), api, auth: AuthMode::ApiKey, model: s("deepseek-flash"), effort: s("none"), think: s("high"), tier: String::new(), small_height: 0, halves: false, show_press: true, second_look: true, ahead: true, twice: true, plain_after_ms: 4000, keep_tokens: 48_000,
                 url: s(DEEPSEEK_URL), key_env: s("DEEPSEEK_API_KEY"), live: String::new(), transcribe: s(DEEPSEEK), price: Price::default(), loose: Arc::default(),
+            },
+            Api::Aliyun => Self {
+                name: s(ALIYUN), api, auth: AuthMode::ApiKey, model: s("qwen3.8-flash"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
+                url: s(ALIYUN_URL), key_env: s("DASHSCOPE_API_KEY"), live: String::new(), transcribe: s(ALIYUN), price: Price::default(), loose: Arc::default(),
             },
         }
     }
@@ -399,7 +417,7 @@ impl Config {
                     all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
                     format!("[model] provider = \"{name}\" 未定义，可用：{}", all.join("、"))
                 }
-                Some((n, _)) => format!("[provider.{n}] api 应为 {OPENAI} 或 {DEEPSEEK}"),
+                Some((n, _)) => format!("[provider.{n}] api 应为 {OPENAI}、{DEEPSEEK} 或 {ALIYUN}"),
             });
         };
         let (base, l) = (Provider::of(api), found.map(|f| f.1.clone()).unwrap_or_default());
@@ -466,7 +484,12 @@ impl Config {
         let api = Api::named(name).ok_or_else(|| format!("[provider.{}] transcribe = \"{name}\" 不支持，可用：{OPENAI}、{DEEPSEEK}", self.provider.name))?;
         let l = self.transcribe.iter().find(|(n, _)| n.trim().eq_ignore_ascii_case(name)).map(|(_, l)| l.clone()).unwrap_or_default();
         let home = if self.provider.api == api { self.provider.clone() } else { self.named(api.name())? };
-        let (model, usd, streaming) = if api == Api::OpenAi { ("gpt-transcribe", 0.27, "gpt-live-transcribe") } else { ("asr", 0.058, "") };
+        let (model, usd, streaming) = match api {
+            Api::OpenAi => ("gpt-transcribe", 0.27, "gpt-live-transcribe"),
+            Api::DeepSeek => ("asr", 0.058, ""),
+            // qwen3-asr-flash, OpenAI-compatible Chat Completions. The price is a rough estimate (about ¥0.39/hour).
+            Api::Aliyun => ("qwen3-asr-flash", 0.054, ""),
+        };
         Ok(Transcribe {
             api,
             model: l.model.unwrap_or(model.into()),
@@ -489,7 +512,7 @@ impl Config {
             return Err(format!("{section} live = \"{DEEPSEEK}\" 需要 DeepSeek 的模型；OpenAI 可用 \"gpt-live-1.2\"，或设为 \"\" 按住说话"));
         }
         if let Some(n) = self.transcribe.keys().find(|n| Api::named(n).is_none()) {
-            return Err(format!("[transcribe.{n}] 不支持，可用：{OPENAI}、{DEEPSEEK}"));
+            return Err(format!("[transcribe.{n}] 不支持，可用：{OPENAI}、{DEEPSEEK}、{ALIYUN}"));
         }
         for (place, url) in [(section.as_str(), &b.url), ("[live]", live.as_ref().map_or(&b.url, |l| &l.url)), ("[transcribe]", &transcriber.url)] {
             if !(url.starts_with("https://") || url.starts_with("http://")) {
@@ -507,10 +530,10 @@ impl Config {
                 return Err(format!("{place} key_env 应为环境变量名，例如 \"{}\"，不能是 key 本身", Provider::of(b.api).key_env));
             }
         }
-        if b.api == Api::DeepSeek && !b.tier.is_empty() {
+        if b.api != Api::OpenAi && !b.tier.is_empty() {
             return Err(format!("{section} tier 只用于 {OPENAI}"));
         }
-        if b.api == Api::OpenAi && (b.halves || b.show_press) {
+        if b.api != Api::DeepSeek && (b.halves || b.show_press) {
             return Err(format!("{section} halves 和 show_press 只用于 {DEEPSEEK}"));
         }
         if !(12..=64).contains(&self.mouse.size) {

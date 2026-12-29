@@ -70,7 +70,11 @@ impl Trouble {
     }
 
     pub fn text(self) -> String {
-        let who = |a: Api| if a == Api::DeepSeek { "DeepSeek" } else { "OpenAI" };
+        let who = |a: Api| match a {
+            Api::DeepSeek => "DeepSeek",
+            Api::Aliyun => "阿里云百炼",
+            Api::OpenAi => "OpenAI",
+        };
         match self {
             Self::Key(a) => format!("{} {}", who(a), t("API Key 无效", "API key is invalid")),
             Self::Money(a) => t(format!("{} 余额不足", who(a)), format!("{} balance is empty", who(a))),
@@ -91,6 +95,7 @@ impl Trouble {
         Some(match self {
             Self::Key(_) | Self::Login | Self::Region(_) => Cure::Settings("account"),
             Self::Money(Api::DeepSeek) => Cure::Web("pay-deepseek"),
+            Self::Money(Api::Aliyun) => Cure::Settings("account"),
             Self::Money(_) => Cure::Web("pay-api"),
             Self::Used => Cure::Web("usage"),
             Self::Busy(_) | Self::Offline | Self::Unreachable(_) | Self::Lost => Cure::Again,

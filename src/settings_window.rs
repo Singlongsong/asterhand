@@ -102,6 +102,7 @@ pub fn show(what: &str) {
         "privacy" => t(concat!("https://github.com/Lenfaa/sayhand", "/blob/main/README.zh-CN.md#%E9%9A%90%E7%A7%81"), concat!("https://github.com/Lenfaa/sayhand", "/blob/main/README.md#privacy")),
         "key-deepseek" => "https://platform.deepseek.com/api_keys",
         "key-api" => "https://platform.openai.com/api-keys",
+        "key-aliyun" => "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
         "pay-deepseek" => "https://platform.deepseek.com/top_up",
         "pay-api" => "https://platform.openai.com/settings/organization/billing/overview",
         "usage" => chatgpt::USAGE,
@@ -552,6 +553,7 @@ fn s_of(who: Who) -> &'static str {
         Who::DeepSeek => "deepseek",
         Who::Plan => "plan",
         Who::Api => "api",
+        Who::Aliyun => "aliyun",
     }
 }
 
