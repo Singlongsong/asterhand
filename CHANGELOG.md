@@ -36,7 +36,7 @@ AsterHand 的版本线与原作者 Lenfaa 的 SayHand 发布线独立；下列�
 
 ### 质量、文档与发布工程
 
-- 新增全屏自动隐藏：其他应用全屏且 AsterHand 处于待机时隐藏悬浮球，退出全屏自动恢复；工作/确认状态保持可见，`[screen] auto_hide_fullscreen` 默认开启可关闭。
+- 新增全屏自动隐藏：其他应用全屏且 AsterHand 处于待机时隐藏悬浮球，退出全屏自动恢复；隐藏状态下语音输入/转写、文字输入框、执行任务或确认会立即显现，回到待机后重新隐藏。`[screen] auto_hide_fullscreen` 默认开启可关闭。
 - 新增/扩充单元、隔离 DPAPI 集成、真实 loopback HTTP 测试；见 README 与发布检查报告。
 - `tools/third_party.py` 覆盖运行时与构建期 Cargo 依赖并从安装包原样提取许可证正文；生成 `THIRD-PARTY-LICENSES.txt`。
 - 强化 `.gitignore` 与 GitHub issue 模板；清理私有/个人路径文档，新增 GitHub 发布文案与审计记录。

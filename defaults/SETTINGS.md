@@ -125,7 +125,7 @@ When it starts to act. "Just talk" means: only when `live` is not empty.
 ### [screen]
 
 - `stop_button` (true): show the task and a stop button at the top of the screen. AsterHand always shows them when it was opened with a double-click.
-- `auto_hide_fullscreen` (true): hide the idle floating ball while another app is fullscreen (for example a game, video player or browser F11). When the fullscreen window closes, or the assistant starts a task or needs confirmation, the ball returns. Set to `false` to keep it always visible. The taskbar tray icon and hotkeys keep working while it is hidden.
+- `auto_hide_fullscreen` (true): hide the standby floating ball while another app is fullscreen (for example a game, video player or browser F11). The ball automatically returns when you start voice input (including while your words are being transcribed), open the text input box, a task runs, or confirmation is needed. When the fullscreen window closes, or inputs end and the ball is idle again, it hides again. Set to `false` to keep it always visible. The taskbar tray icon and hotkeys keep working while it is hidden.
 - `jpeg_quality` (85): quality of the screenshots, 1 to 100.
 - `fps` (30): how often the screen is captured on this PC, 1 to 60 times a second.
 - `quiet_ms` (150), `first_change_ms` (350), `max_settle_ms` (1500): waiting for the screen after a step: how long it has to be still, how long to wait for the first change, and at most.

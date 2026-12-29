@@ -270,6 +270,13 @@ impl State {
         self.engine == Engine::On && f.question.is_none() && !f.bar.as_ref().is_some_and(|b| b.stop)
     }
 
+    /// May the fullscreen auto-hide replace the ball with nothing right now?
+    /// Only true standby hides: speaking/being transcribed (`hears`), any status bar (including "listening"/"transcribing"),
+    /// questions, work and the inline typing box must bring it back. A permanently-open Live microphone alone is not speech.
+    fn standby_for_fullscreen(&self) -> bool {
+        self.idle() && self.face.bar.is_none() && !self.face.hears && self.typing.is_none()
+    }
+
     /// How far the button is with going in and coming out, 0 to 1.
     fn pushed(&self, now: Instant) -> Option<f32> {
         let (at, _) = self.stopped.as_ref()?;
@@ -1051,7 +1058,7 @@ impl Stage {
             if now >= check_fullscreen {
                 // Only the idle orb/controls hide. When the assistant is actually working (or needs confirmation), it comes
                 // back so its progress and stop/confirm buttons remain available even over a game/video.
-                let covered = self.auto_hide && self.state.idle() && crate::displays::foreground_is_fullscreen();
+                let covered = self.auto_hide && self.state.standby_for_fullscreen() && crate::displays::foreground_is_fullscreen();
                 if covered != self.covered {
                     self.covered = covered;
                     if covered {
@@ -1591,6 +1598,31 @@ mod tests {
         assert_eq!(s.look(Instant::now()), None, "it is gone as soon as nobody listens, and says nothing about it");
         s.told(Front::Face(Face { bar: bar("查资料", true, true), ..live }));
         assert!(s.look(now).is_some() && !s.idle(), "and there while something is done");
+    }
+
+    #[test]
+    fn fullscreen_standby_yields_to_voice_and_typing() {
+        let live = Face { live: true, open: true, up: true, mic: true, ..Default::default() };
+        let mut s = state(live.clone());
+        assert!(s.standby_for_fullscreen(), "idle always-listening session is standby while nobody speaks");
+        // Press-to-talk or live speech detection publishes hears=true: the hidden ball must come back.
+        s.told(Front::Face(Face { hears: true, ..live.clone() }));
+        assert!(!s.standby_for_fullscreen(), "voice input must reveal the ball immediately");
+        // Once the speech tail is over and the session is idle again, fullscreen may hide it again.
+        s.told(Front::Face(live.clone()));
+        assert!(s.standby_for_fullscreen());
+        // Recording/transcribing includes a listening bar even when `hears` has already dropped.
+        s.told(Front::Face(Face { bar: bar("正在转写", false, true), ..live.clone() }));
+        assert!(!s.standby_for_fullscreen(), "transcription indicator stays visible");
+        s.told(Front::Face(live.clone()));
+        s.typing = Some(Room { long: false, rows: 1, row: 19 });
+        assert!(!s.standby_for_fullscreen(), "opened inline typing box must not be hidden");
+        s.typing = None;
+        s.told(Front::Face(Face { question: Some("发送吗？".into()), ..live.clone() }));
+        assert!(!s.standby_for_fullscreen(), "confirmation stays visible");
+        s.told(Front::Face(live));
+        s.engine = Engine::Off;
+        assert!(!s.standby_for_fullscreen(), "there is no ball to auto-hide before the engine is ready");
     }
 
     #[test]

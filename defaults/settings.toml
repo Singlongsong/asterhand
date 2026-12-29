@@ -87,7 +87,7 @@ stroke_ms = 60                     # drawing with speed = "fast": least time for
 
 [screen]
 stop_button = true                 # task name and stop button at the top of the screen
-auto_hide_fullscreen = true        # hide the idle floating ball while another app is fullscreen (F11/video/game); active tasks stay visible
+auto_hide_fullscreen = true        # hide the standby ball while another app is fullscreen; voice/text input, active tasks and confirmations reveal it
 jpeg_quality = 85                  # 1-100
 fps = 30                           # local capture rate, 1-60
 quiet_ms = 150                     # the screen counts as settled after this long without change
