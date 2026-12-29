@@ -29,6 +29,19 @@
 - Responses：`POST {Base}/responses`，`stream=true` 的 `response.*` SSE；通用配置使用标准字段、无状态重放，不依赖服务端保存 `previous_response_id`。
 - Chat Completions：`POST {Base}/chat/completions`，把 SayHand 内部请求转换为 Chat `messages`（系统指令、Data URI 截图 `image_url`、assistant `tool_calls`、`tool` 回传），并把分片 `delta.tool_calls` 实时还原为原来的 Responses 事件驱动同一个 `Reader`/执行器。如果网关忽略 `stream=true` 回普通 JSON 也能读取，但探测会明确标流式未通过。仅支持现代 `tools/tool_calls`，不支持旧 `functions/function_call` 或非 OpenAI 原生协议（Anthropic/Gemini 原生格式需经中转转换）。
 
+### 思考强度（推理强度）
+
+每个自定义 API 都有独立的 **思考强度**：`none`（关闭，默认且推荐）、`low`、`medium`、`high`。它同时写入该 provider 的 `effort` 和 `think`，所以正常画面识别和首步规划都不会额外思考；只做看屏幕、点鼠标、打字时关闭通常最快、最省 token。编辑旧配置时缺省也按 `none` 处理。修改强度会让旧能力报告失效，需要重新测试。
+
+- **Responses API**：使用原生 `reasoning: {"effort": "none" | "low" | "medium" | "high"}`。默认的 `none` 就是明确要求服务端不思考；如果某个中转/模型不支持 `none` 或自行忽略该字段，只能由该服务商支持范围决定，SayHand 不会假装它已生效。
+- **Chat Completions API** 没有统一的思考开关，所以编辑页另有“Chat 思考参数格式”：
+  - `reasoning_effort`（默认，OpenAI 风格）：发送顶层 `reasoning_effort: "none" | "low" | "medium" | "high"`。
+  - `enable_thinking`（Qwen / DashScope 兼容）：关闭发 `enable_thinking: false`，低/中/高只发 `enable_thinking: true`（该字段只有开关，没有分级）。
+  - `thinking_type`（DeepSeek / 火山等 `thinking.type`）：关闭发 `thinking: {"type":"disabled"}`，低/中/高发 `{"type":"enabled"}`（同样只有开关）。
+  - `omit`：不发送思考字段，使用模型默认；无法保证关闭。
+
+探测请求也使用该 profile 实际保存的强度与格式；能力测试会额外核对请求体确实携带了对应的关闭字段。若中转站不识别所选格式或模型只能思考，请按服务商文档选对格式或更换模型；界面会如实显示所选值，不会暗中切换成别的字段。
+
 ## 2. 自定义语音识别 API（与视觉完全独立）
 
 API 管理页底部是 **语音识别 API** 卡片，进入后单独填写自己的 Base URL、API Key、Model ID 和协议，**不复用任何主视觉 API 的地址或 Key**。Key 放在独立 `%USERPROFILE%\.sayhand\SAYHAND_SPEECH_API_KEY.dat`，切换视觉 API、删除全部视觉 API 都不影响语音配置和密钥。
@@ -67,5 +80,6 @@ API 管理页底部是 **语音识别 API** 卡片，进入后单独填写自己
 - 真实 loopback HTTP/SSE：Chat 与 Responses 两种主模型协议各发两轮，检查 Bearer、`/v1/chat/completions` 或 `/v1/responses`、图片 Data URI、工具调用与第二轮工具结果；`GET /models` 成功解析排序、错误脱敏。
 - 隔离临时 Windows 用户下的 DPAPI 集成测试：全新安装无内置、两套视觉 API 独立保存/编辑/删除、默认与临时切换、独立语音保存/改协议不改视觉、删除全部视觉后语音 Key 和配置仍在、真实 `Config::load` 解析生成配置、能力报告重启持久化、旧百炼 store/settings 自动迁移后普通删除且语音保留。
 - 语音转写器原有 DeepSeek/OpenAI 测试保留；实际用离线合成的 16 kHz WAV（“Open Notepad and type hello world.”）调用通用 `ChatAudio` 后端，`qwen3-asr-flash` 未借助任何 `aliyun` 专用运行时，0.90 秒返回可匹配的英文转写（“Open Notepad and type "Hello World."”，输出中有一个换行）。OpenAI Whisper 风格的 multipart `/audio/transcriptions` 由保留的原有测试和自定义配置解析共同覆盖。
+- 思考控制：单元测试覆盖四种 Chat 参数格式/强度映射；真实 loopback HTTP 探测断言 Chat 请求含 `reasoning_effort:"none"`、Responses 请求含原生 `reasoning.effort:"none"`；隔离 DPAPI 集成测试断言默认保存为 `effort="none"`、`think="none"`，修改为高强度和 `enable_thinking` 后 `Config::load` 与 settings.toml 一致，且只改目标 profile。
 - 实际已配置的 `qwen3.8-flash` 通过普通自定义 `Responses` 配置（`api="responses"`，非 `aliyun`）运行能力探测，五项全部通过（约 2.0 秒）。
 - 最终 GUI 实测：旧配置打开 API 管理后显示“已迁移的 API”（普通、可删除）+ 独立“语音识别 API / Chat Audio”卡片；主模型和语音编辑页的“一键获取可用模型”都实际从已配置的 DashScope `/models` 拉回 197 个 ID；语音独立 DPAPI 槽 `SAYHAND_SPEECH_API_KEY.dat` 已生成，旧 `DASHSCOPE_API_KEY.dat` 保留。

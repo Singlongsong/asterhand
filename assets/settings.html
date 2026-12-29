@@ -369,8 +369,8 @@ function editApi(p) {
   view.apiModelsBusy = "";
   view.apiModelsError = "";
   view.apiDraft = p
-    ? { id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, key: "", hasKey: p.hasKey }
-    : { id: "", name: "", protocol: "responses", baseUrl: "", model: "", key: "", hasKey: false };
+    ? { id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, effort: p.effort || "none", chatReasoning: p.chatReasoning || "reasoning_effort", key: "", hasKey: p.hasKey }
+    : { id: "", name: "", protocol: "responses", baseUrl: "", model: "", effort: "none", chatReasoning: "reasoning_effort", key: "", hasKey: false };
   move({ page: "api-edit" });
 }
 
@@ -411,7 +411,7 @@ function apiSaveDraft() {
   if (!d || view.apiBusy || view.apiModelsBusy) return;
   view.apiErr = "";
   view.apiBusy = "save";
-  tell("apis", { action: "save", id: d.id || "", name: (d.name || "").trim(), key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol });
+  tell("apis", { action: "save", id: d.id || "", name: (d.name || "").trim(), key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol, effort: d.effort || "none", chatReasoning: d.chatReasoning || "reasoning_effort" });
   draw();
 }
 
@@ -421,7 +421,7 @@ function apiTestDraft() {
   view.apiErr = "";
   view.apiReport = null;
   view.apiBusy = "test";
-  tell("apis", { action: "test", draft: true, id: d.id || "", name: (d.name || "").trim(), key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol });
+  tell("apis", { action: "test", draft: true, id: d.id || "", name: (d.name || "").trim(), key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol, effort: d.effort || "none", chatReasoning: d.chatReasoning || "reasoning_effort" });
   draw();
 }
 
@@ -465,7 +465,7 @@ function apiCard(p) {
     el("div", { class: "api-title" }, el("strong", {}, p.name),
       p.isActive && apiBadge("使用中", "on"), p.isDefault && apiBadge("默认"),
       health && apiBadge(health.ok ? "已验证兼容" : "未通过能力测试", health.ok ? "good" : "bad")),
-    el("div", { class: "api-meta" }, "模型 ", p.model, " · ", apiProtocolName(p.protocol)),
+    el("div", { class: "api-meta" }, "模型 ", p.model, " · ", apiProtocolName(p.protocol), " · 思考 ", p.effort === "none" ? "关闭" : ({ low: "低", medium: "中", high: "高" }[p.effort] || p.effort)),
     el("div", { class: "api-meta", style: "user-select:text" }, p.baseUrl),
     el("div", { class: "api-meta" }, p.hasKey ? "API Key 已加密保存" : "尚未保存 API Key"),
     el("div", { class: "api-actions" }, buttons),
@@ -508,9 +508,19 @@ function apiEditor() {
   if (!d) { move({ page: "apis" }); return []; }
   const busy = !!view.apiBusy || !!view.apiModelsBusy;
   const textInput = (key, id, type, placeholder, attrs) => el("input", { class: "api-input", id, type: type || "text", placeholder, value: d[key] || "", autocomplete: "off", spellcheck: "false", ...(attrs || {}), oninput: (ev) => { d[key] = ev.target.value; if (view.apiErr) { view.apiErr = ""; } } });
-  const select = el("select", { class: "api-input", id: "api-protocol", onchange: (ev) => { d.protocol = ev.target.value; } },
+  const select = el("select", { class: "api-input", id: "api-protocol", onchange: (ev) => { d.protocol = ev.target.value; draw(); } },
     el("option", { value: "responses", selected: d.protocol === "responses" }, "OpenAI Responses API"),
     el("option", { value: "chat", selected: d.protocol === "chat" }, "OpenAI Chat Completions API"));
+  const effort = el("select", { class: "api-input", id: "api-effort", "aria-label": "思考强度", onchange: (ev) => { d.effort = ev.target.value; } },
+    el("option", { value: "none", selected: d.effort === "none" }, "关闭（推荐：只识别画面，直接执行）"),
+    el("option", { value: "low", selected: d.effort === "low" }, "低（浅思考）"),
+    el("option", { value: "medium", selected: d.effort === "medium" }, "中（平衡）"),
+    el("option", { value: "high", selected: d.effort === "high" }, "高（更多推理，较慢、费用更高）"));
+  const chatReasoning = el("select", { class: "api-input", id: "api-chat-reasoning", "aria-label": "Chat 思考参数格式", onchange: (ev) => { d.chatReasoning = ev.target.value; } },
+    el("option", { value: "reasoning_effort", selected: d.chatReasoning === "reasoning_effort" }, "reasoning_effort（OpenAI 风格，通用）"),
+    el("option", { value: "enable_thinking", selected: d.chatReasoning === "enable_thinking" }, "enable_thinking（Qwen / DashScope 兼容）"),
+    el("option", { value: "thinking_type", selected: d.chatReasoning === "thinking_type" }, "thinking.type（DeepSeek / 火山等）"),
+    el("option", { value: "omit", selected: d.chatReasoning === "omit" }, "不发送（模型默认，不保证关闭）"));
   const save = go(view.apiBusy === "save" ? "保存中…" : "保存配置", apiSaveDraft, { id: "api-save" });
   save.disabled = busy;
   const test = go(view.apiBusy === "test" ? "测试中（可能需几十秒）…" : "测试连接与能力", apiTestDraft, { id: "api-test", class: "go plain" });
@@ -532,6 +542,14 @@ function apiEditor() {
       el("label", { class: "api-label", for: "api-protocol" }, "主模型 API 协议"),
       select,
       el("div", { class: "api-hint" }, "Responses 与 Chat Completions 都会转换为 SayHand 的屏幕操作工具协议，并检查图片、工具调用、SSE、多轮与结构化指令。"),
+      el("label", { class: "api-label", for: "api-effort" }, "思考强度（识别画面时也一样）"),
+      effort,
+      el("div", { class: "api-hint" }, d.effort === "none" ? "已关闭：主步骤和首步规划都不额外思考，只依据截图判断并直接返回操作，通常最快、最省 token。" : "当前强度会同时用于主步骤和首步规划。只做屏幕识别与操作时建议选“关闭”。"),
+      d.protocol === "chat" && [
+        el("label", { class: "api-label", for: "api-chat-reasoning" }, "Chat 思考参数格式"),
+        chatReasoning,
+        el("div", { class: "api-hint" }, d.chatReasoning === "reasoning_effort" ? `关闭时实际发送 reasoning_effort: "none"；其它强度发送对应值。` : d.chatReasoning === "enable_thinking" ? `关闭时实际发送 enable_thinking: false；选择低/中/高时只发送 enable_thinking: true（该格式本身没有分级）。` : d.chatReasoning === "thinking_type" ? `关闭时实际发送 thinking: {"type":"disabled"}；低/中/高发送 {"type":"enabled"}（无分级）。` : "不发送思考参数，由模型自行决定，因此无法保证关闭思考。若服务不识别所选格式，请改选它的兼容格式。"),
+      ],
       view.apiErr && el("div", { class: "api-err", id: "api-error", role: "alert" }, view.apiErr),
       view.apiReport && apiReportView(view.apiReport),
       el("div", { class: "api-foot" }, test, save),

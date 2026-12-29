@@ -140,6 +140,24 @@ pub fn request_body(internal: &Value) -> Value {
     out.insert("model".into(), json!(model));
     out.insert("messages".into(), Value::Array(messages));
     out.insert("stream".into(), json!(stream));
+    // Reasoning control is protocol- and vendor-specific on Chat Completions. The profile chooses the wire format;
+    // `none` is the default and is sent explicitly so a thinking model does not silently keep reasoning on.
+    let effort = internal["reasoning"]["effort"].as_str().unwrap_or("none").trim().to_lowercase();
+    let wire = internal["sayhand_chat_reasoning"].as_str().unwrap_or("reasoning_effort");
+    match wire {
+        "reasoning_effort" => {
+            out.insert("reasoning_effort".into(), json!(effort));
+        }
+        "enable_thinking" => {
+            // This wire format only has an on/off switch; any non-none strength enables thinking, low/medium/high are not transmitted.
+            out.insert("enable_thinking".into(), json!(effort != "none"));
+        }
+        "thinking_type" | "thinking" => {
+            out.insert("thinking".into(), json!({"type": if effort == "none" { "disabled" } else { "enabled" }}));
+        }
+        // "omit" and unknown formats deliberately send no reasoning field.
+        _ => {}
+    }
     if let Some(tools) = internal["tools"].as_array() {
         let mapped: Vec<Value> = tools
             .iter()
@@ -522,6 +540,28 @@ mod tests {
         assert_eq!(b["tools"][0]["function"]["parameters"]["type"], "object");
         assert!(b["tools"][0]["function"].get("strict").is_none());
         assert!(b.get("reasoning").is_none() && b.get("store").is_none());
+        assert_eq!(b["reasoning_effort"], "none", "default profile explicitly asks the Chat model not to think");
+    }
+
+    #[test]
+    fn reasoning_strength_maps_to_each_supported_chat_wire_format() {
+        let internal = |effort: &str, wire: &str| json!({"model": "m", "stream": true, "reasoning": {"effort": effort}, "sayhand_chat_reasoning": wire, "input": "hi"});
+        let b = request_body(&internal("none", "reasoning_effort"));
+        assert_eq!((b["reasoning_effort"].as_str(), b.get("enable_thinking"), b.get("thinking")), (Some("none"), None, None));
+        let b = request_body(&internal("high", "reasoning_effort"));
+        assert_eq!(b["reasoning_effort"], "high");
+        let b = request_body(&internal("none", "enable_thinking"));
+        assert_eq!((b["enable_thinking"].as_bool(), b.get("reasoning_effort"), b.get("thinking")), (Some(false), None, None));
+        let b = request_body(&internal("low", "enable_thinking"));
+        assert_eq!(b["enable_thinking"], true, "binary toggle: any non-none strength enables it");
+        assert!(b.get("reasoning_effort").is_none());
+        let b = request_body(&internal("none", "thinking_type"));
+        assert_eq!(b["thinking"], json!({"type": "disabled"}));
+        assert!(b.get("enable_thinking").is_none() && b.get("reasoning_effort").is_none());
+        let b = request_body(&internal("medium", "thinking_type"));
+        assert_eq!(b["thinking"], json!({"type": "enabled"}));
+        let b = request_body(&internal("none", "omit"));
+        assert!(b.get("reasoning_effort").is_none() && b.get("enable_thinking").is_none() && b.get("thinking").is_none());
     }
 
     #[test]

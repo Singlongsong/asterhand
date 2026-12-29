@@ -201,6 +201,7 @@ lines!(ProviderLines {
     key_env: String,
     live: String,
     transcribe: String,
+    reasoning: String,
     price: Price,
 });
 
@@ -213,6 +214,8 @@ pub struct Provider {
     pub model: String,
     pub effort: String,
     pub think: String,
+    /// How a generic Chat Completions endpoint is told about reasoning: reasoning_effort | enable_thinking | thinking_type | omit.
+    pub reasoning: String,
     /// Empty: there is nothing to choose.
     pub tier: String,
     pub small_height: u32,
@@ -255,23 +258,23 @@ impl Provider {
         match api {
             Api::OpenAi => Self {
                 name: s(OPENAI), api, auth: AuthMode::ApiKey, model: s("gpt-6.1-terra"), effort: s("none"), think: s("medium"), tier: s("fast"), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 32_000,
-                url: s(OPENAI_URL), key_env: s("OPENAI_API_KEY"), live: String::new(), transcribe: s(OPENAI), price: Price::default(), loose: Arc::default(),
+                url: s(OPENAI_URL), key_env: s("OPENAI_API_KEY"), live: String::new(), transcribe: s(OPENAI), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
             },
             Api::DeepSeek => Self {
                 name: s(DEEPSEEK), api, auth: AuthMode::ApiKey, model: s("deepseek-flash"), effort: s("none"), think: s("high"), tier: String::new(), small_height: 0, halves: false, show_press: true, second_look: true, ahead: true, twice: true, plain_after_ms: 4000, keep_tokens: 48_000,
-                url: s(DEEPSEEK_URL), key_env: s("DEEPSEEK_API_KEY"), live: String::new(), transcribe: s(DEEPSEEK), price: Price::default(), loose: Arc::default(),
+                url: s(DEEPSEEK_URL), key_env: s("DEEPSEEK_API_KEY"), live: String::new(), transcribe: s(DEEPSEEK), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
             },
             Api::Aliyun => Self {
                 name: s(ALIYUN), api, auth: AuthMode::ApiKey, model: s("qwen3.8-flash"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
-                url: s(ALIYUN_URL), key_env: s("DASHSCOPE_API_KEY"), live: String::new(), transcribe: s(ALIYUN), price: Price::default(), loose: Arc::default(),
+                url: s(ALIYUN_URL), key_env: s("DASHSCOPE_API_KEY"), live: String::new(), transcribe: s(ALIYUN), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
             },
             Api::Responses => Self {
                 name: s(RESPONSES), api, auth: AuthMode::ApiKey, model: s("gpt-4.1-mini"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
-                url: s(OPENAI_URL), key_env: s("SAYHAND_RESPONSES_API_KEY"), live: String::new(), transcribe: s(OPENAI), price: Price::default(), loose: Arc::default(),
+                url: s(OPENAI_URL), key_env: s("SAYHAND_RESPONSES_API_KEY"), live: String::new(), transcribe: s(OPENAI), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
             },
             Api::Chat => Self {
                 name: s(CHAT), api, auth: AuthMode::ApiKey, model: s("gpt-4o-mini"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
-                url: s(OPENAI_URL), key_env: s("SAYHAND_CHAT_API_KEY"), live: String::new(), transcribe: s(OPENAI), price: Price::default(), loose: Arc::default(),
+                url: s(OPENAI_URL), key_env: s("SAYHAND_CHAT_API_KEY"), live: String::new(), transcribe: s(OPENAI), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
             },
         }
     }
@@ -467,6 +470,7 @@ impl Config {
             model: l.model.unwrap_or(base.model),
             effort: l.effort.unwrap_or(base.effort),
             think: l.think.unwrap_or(base.think),
+            reasoning: l.reasoning.unwrap_or(base.reasoning),
             tier: l.tier.unwrap_or(base.tier),
             small_height: l.small_height.unwrap_or(base.small_height),
             halves: l.halves.unwrap_or(base.halves),

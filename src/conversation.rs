@@ -38,7 +38,8 @@ pub async fn post(http: &reqwest::Client, to: &Provider, auth: &HeaderValue, bod
     if to.api == crate::config::Api::Chat {
         // Internal requests speak the Responses shape. A generic Chat Completions gateway gets a translated body
         // and its stream is translated back by `chat::ChatStream` where responses are read.
-        let internal = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+        let mut internal = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+        internal["sayhand_chat_reasoning"] = json!(to.reasoning);
         let body = crate::chat::request_body(&internal).to_string();
         return http.post(to.at("chat/completions")).header(AUTHORIZATION, auth.clone()).header(CONTENT_TYPE, "application/json").body(body).send().await;
     }

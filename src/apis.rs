@@ -94,6 +94,51 @@ impl VoiceProtocol {
     }
 }
 
+/// How a custom Chat Completions endpoint is told about reasoning. There is no single standard field across compatible gateways.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatReasoning {
+    /// Top-level `reasoning_effort: "none" | "low" | "medium" | "high"` (OpenAI-style).
+    #[serde(alias = "openai")]
+    ReasoningEffort,
+    /// Top-level `enable_thinking: false | true` (Qwen / DashScope compatible mode).
+    #[serde(alias = "qwen")]
+    EnableThinking,
+    /// Top-level `thinking: {"type":"disabled" | "enabled"}` (DeepSeek / Volcengine-style switches).
+    #[serde(alias = "thinking")]
+    ThinkingType,
+    /// Send no reasoning field at all; the model keeps its own default. Cannot guarantee thinking is off.
+    #[serde(alias = "omit")]
+    Omit,
+}
+
+impl Default for ChatReasoning {
+    fn default() -> Self {
+        Self::ReasoningEffort
+    }
+}
+
+impl ChatReasoning {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReasoningEffort => "reasoning_effort",
+            Self::EnableThinking => "enable_thinking",
+            Self::ThinkingType => "thinking_type",
+            Self::Omit => "omit",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self> {
+        match s.trim().to_lowercase().as_str() {
+            "reasoning_effort" | "reasoning-effort" | "openai" => Ok(Self::ReasoningEffort),
+            "enable_thinking" | "enable-thinking" | "qwen" | "dashscope" => Ok(Self::EnableThinking),
+            "thinking_type" | "thinking-type" | "thinking" | "deepseek" | "volcengine" => Ok(Self::ThinkingType),
+            "omit" | "none" => Ok(Self::Omit),
+            _ => bail!("Chat 思考参数格式不受支持"),
+        }
+    }
+}
+
 /// One independent user-configured speech recognition backend. It never shares credentials with visual profiles.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -106,7 +151,7 @@ pub struct Voice {
     pub last_test: Option<Health>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
     pub id: String,
@@ -115,12 +160,28 @@ pub struct Profile {
     pub base_url: String,
     pub model: String,
     pub key_env: String,
+    /// Per-request reasoning effort: none (default, recommended for screen actions) | low | medium | high.
+    #[serde(default = "default_effort")]
+    pub effort: String,
+    /// Wire format for reasoning switches on Chat Completions endpoints. Responses ignores it and uses native `reasoning.effort`.
+    #[serde(default)]
+    pub chat_reasoning: ChatReasoning,
     /// Only read from stores written by the previous release; migrated to an ordinary editable profile and then removed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub builtin: Option<String>,
     /// Result of the last successful probe request saved for this profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_test: Option<Health>,
+}
+
+fn default_effort() -> String {
+    "none".into()
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self { id: String::new(), name: String::new(), protocol: Protocol::default(), base_url: String::new(), model: String::new(), key_env: String::new(), effort: default_effort(), chat_reasoning: ChatReasoning::default(), builtin: None, last_test: None }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -256,7 +317,7 @@ fn bootstrap(home: &Path) -> Store {
             // No built-in provider is created any more. An existing Bailian connection from the previous release is
             // adopted once as an ordinary, editable, deletable user profile (and its key is copied to the independent speech slot).
             let name = if builtin.is_some() { "已迁移的 API".to_string() } else { id.clone() };
-            store.profiles.insert(id.clone(), Profile { id: id.clone(), name, protocol, base_url: url.trim_end_matches('/').into(), model, key_env, builtin, last_test: None });
+            store.profiles.insert(id.clone(), Profile { id: id.clone(), name, protocol, base_url: url.trim_end_matches('/').into(), model, key_env, builtin, ..Profile::default() });
         }
     }
     if store.profiles.contains_key(&active) {
@@ -325,6 +386,8 @@ fn profile_view(home: &Path, store: &Store, active: &str, p: &Profile) -> Json {
         "protocolLabel": p.protocol.label(),
         "baseUrl": p.base_url,
         "model": p.model,
+        "effort": p.effort,
+        "chatReasoning": p.chat_reasoning.as_str(),
         "hasKey": has_key(home, p),
         "isDefault": store.default == p.id,
         "isActive": active == p.id,
@@ -411,10 +474,13 @@ fn write_provider(home: &Path, _store: &Store, p: &Profile) -> Result<()> {
     let path = home.join("settings.toml");
     let mut text = read_text(&path)?;
     let q = |s: &str| serde_json::to_string(s).expect("string");
-    let lines: [(&str, String); 7] = [
+    let lines: [(&str, String); 10] = [
         ("api", q(runtime_api(p).name())),
         ("auth", q("api_key")),
         ("model", q(&p.model)),
+        ("effort", q(&p.effort)),
+        ("think", q(&p.effort)),
+        ("reasoning", q(p.chat_reasoning.as_str())),
         ("url", q(&p.base_url)),
         ("key_env", q(&p.key_env)),
         ("live", q("")),
@@ -494,6 +560,12 @@ pub fn save(home: &Path, m: &Json) -> Result<()> {
     let (name, base_url, model, id, protocol) = parts_of(m)?;
     let name = clean_name(&name)?;
     let model = clean_model(&model)?;
+    let effort_text = m["effort"].as_str().unwrap_or("none").trim().to_lowercase();
+    let effort = match effort_text.as_str() {
+        "none" | "low" | "medium" | "high" => effort_text,
+        other => bail!("思考强度不支持 \"{other}\"，可用：none（关闭）、low、medium、high"),
+    };
+    let chat_reasoning = ChatReasoning::parse(m["chatReasoning"].as_str().unwrap_or("reasoning_effort"))?;
     let existing = if id.is_empty() { None } else { store.profiles.get(&id).cloned() };
     let mut p = if let Some(old) = existing.clone() {
         old
@@ -521,8 +593,10 @@ pub fn save(home: &Path, m: &Json) -> Result<()> {
     p.protocol = final_protocol;
     p.base_url = base_url;
     p.model = model;
+    p.effort = effort;
+    p.chat_reasoning = chat_reasoning;
     // Any change invalidates an old compatibility certificate.
-    if existing.as_ref().is_some_and(|old| old.base_url != p.base_url || old.model != p.model || old.protocol != p.protocol) {
+    if existing.as_ref().is_some_and(|old| old.base_url != p.base_url || old.model != p.model || old.protocol != p.protocol || old.effort != p.effort || old.chat_reasoning != p.chat_reasoning) {
         p.last_test = None;
     }
     write_provider(home, &store, &p)?;
@@ -741,8 +815,10 @@ fn probe_request(p: &Profile, second: Option<(&str, &str)>) -> Json {
             {"role": "user", "content": [{"type": "input_text", "text": PROBE_TWO}]}
         ]),
     };
-    let mut body = json!({"model": p.model, "stream": true, "reasoning": {"effort": "none"}, "tool_choice": "required", "instructions": PROBE_SYSTEM, "tools": [probe_tool()], "input": input});
-    if runtime_api(p) != Api::Chat {
+    let mut body = json!({"model": p.model, "stream": true, "reasoning": {"effort": p.effort}, "tool_choice": "required", "instructions": PROBE_SYSTEM, "tools": [probe_tool()], "input": input});
+    if runtime_api(p) == Api::Chat {
+        body["sayhand_chat_reasoning"] = json!(p.chat_reasoning.as_str());
+    } else {
         body["store"] = json!(false);
     }
     body
@@ -1032,18 +1108,27 @@ pub async fn test(home: &Path, m: &Json) -> Health {
         let Ok(model) = clean_model(&model) else {
             return Health { ok: false, tested_at: now_secs(), latency_ms: 0, summary: "连接测试未发送：Model ID 为空或不合法".into(), checks: vec![] };
         };
+        let effort = m["effort"].as_str().unwrap_or("none").trim().to_lowercase();
+        if !matches!(effort.as_str(), "none" | "low" | "medium" | "high") {
+            return Health { ok: false, tested_at: now_secs(), latency_ms: 0, summary: "连接测试未发送：思考强度只能是 none、low、medium、high".into(), checks: vec![] };
+        }
+        let Ok(chat_reasoning) = ChatReasoning::parse(m["chatReasoning"].as_str().unwrap_or("reasoning_effort")) else {
+            return Health { ok: false, tested_at: now_secs(), latency_ms: 0, summary: "连接测试未发送：Chat 思考参数格式不受支持".into(), checks: vec![] };
+        };
         match old {
             Some(mut p) => {
                 p.name = if name.is_empty() { p.name } else { name };
                 p.base_url = base_url;
                 p.model = model;
                 p.protocol = protocol;
+                p.effort = effort;
+                p.chat_reasoning = chat_reasoning;
                 p
             }
             None => {
                 let id = generated_id(&store);
                 let key_env = generated_key_env(&id);
-                Profile { id, name, protocol, base_url, model, key_env, builtin: None, last_test: None }
+                Profile { id, name, protocol, base_url, model, key_env, effort, chat_reasoning, ..Profile::default() }
             }
         }
     } else {
@@ -1156,7 +1241,7 @@ mod tests {
     async fn real_http_probe_accepts_chat_and_responses_gateways() {
         for protocol in [Protocol::Chat, Protocol::Responses] {
             let (base, seen, server) = mock_endpoint(protocol, 2).await;
-            let p = Profile { id: "mock".into(), name: "Mock Relay".into(), protocol, base_url: base, model: "mock-vision".into(), key_env: "MOCK_KEY".into(), builtin: None, last_test: None };
+            let p = Profile { id: "mock".into(), name: "Mock Relay".into(), protocol, base_url: base, model: "mock-vision".into(), key_env: "MOCK_KEY".into(), ..Profile::default() };
             let key = Key::from("MOCK_KEY", "sk-mock-secret").unwrap();
             let h = tokio::time::timeout(Duration::from_secs(15), run_probe(&p, &key)).await.expect("probe finished in time");
             assert!(h.ok, "{protocol:?}: {:#?}", h);
@@ -1172,6 +1257,7 @@ mod tests {
                     assert!(m.iter().any(|x| x["content"].to_string().contains("data:image/png;base64,")), "screenshot reached Chat gateway");
                     assert_eq!(got[0].1["tool_choice"], "auto");
                     assert_eq!(got[0].1["tools"][0]["function"]["name"], "sayhand_probe");
+                    assert_eq!(got[0].1["reasoning_effort"], "none", "Chat probe sends thinking-off switch over real HTTP");
                     let m2 = got[1].1["messages"].as_array().unwrap();
                     assert!(m2.iter().any(|x| x["role"] == "assistant" && x["tool_calls"][0]["id"] == "call_mock_1"));
                     assert!(m2.iter().any(|x| x["role"] == "tool" && x["tool_call_id"] == "call_mock_1" && x["content"].as_str().unwrap().contains("blue")), "tool result was sent back in the second turn");
@@ -1181,6 +1267,7 @@ mod tests {
                     assert!(got[0].0.starts_with("POST /v1/responses "), "{}", got[0].0);
                     assert!(got[0].1["input"].to_string().contains("data:image/png;base64,"), "screenshot reached Responses gateway");
                     assert_eq!(got[0].1["tools"][0]["name"], "sayhand_probe");
+                    assert_eq!(got[0].1["reasoning"]["effort"], "none", "Responses probe sends native reasoning.effort none over real HTTP");
                     let i2 = got[1].1["input"].to_string();
                     assert!(i2.contains("function_call_output") && i2.contains("call_mock_1") && i2.contains("blue"), "tool result item was sent back: {i2}");
                 }
@@ -1317,7 +1404,10 @@ mod tests {
         let page = state(&home);
         let card = page["profiles"].as_array().unwrap().iter().find(|p| p["id"] == first.as_str()).unwrap();
         assert_eq!((card["hasKey"].as_bool(), card["isActive"].as_bool(), card["isDefault"].as_bool()), (Some(true), Some(true), Some(true)));
+        assert_eq!((card["effort"].as_str(), card["chatReasoning"].as_str()), (Some("none"), Some("reasoning_effort")), "screen-action profile defaults to thinking off");
         assert!(card.get("key").is_none() && card.get("key_env").is_none() && card.get("builtin").is_none());
+        let created: toml::Value = toml::from_str(&settings_text()).unwrap();
+        assert_eq!((created["provider"][&first]["effort"].as_str(), created["provider"][&first]["think"].as_str(), created["provider"][&first]["reasoning"].as_str()), (Some("none"), Some("none"), Some("reasoning_effort")), "profile materialises both normal and planning effort explicitly");
         // No speech API yet: the real Config still loads and reports speech as optional/unavailable, so visual + typed input work.
         let without_voice = crate::config::Config::load(&settings, None, None).unwrap();
         assert_eq!(without_voice.provider.api, Api::Chat);
@@ -1374,10 +1464,14 @@ mod tests {
         activate(&home, &second).unwrap();
         let st = load(&home).unwrap();
         assert_eq!((st.default.as_str(), active_id(&home).as_str()), (first.as_str(), second.as_str()), "temporary switch differs from starred default");
-        save(&home, &json!({"id":first,"name":"改名后的中转站","key":"","baseUrl":"https://relay-one.example/v1","model":"deepseek-reasoner","protocol":"chat"})).unwrap();
+        save(&home, &json!({"id":first,"name":"改名后的中转站","key":"","baseUrl":"https://relay-one.example/v1","model":"deepseek-reasoner","protocol":"chat","effort":"high","chatReasoning":"enable_thinking"})).unwrap();
         let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
         assert_eq!(parsed["provider"][&first]["model"].as_str(), Some("deepseek-reasoner"));
+        assert_eq!((parsed["provider"][&first]["effort"].as_str(), parsed["provider"][&first]["think"].as_str(), parsed["provider"][&first]["reasoning"].as_str()), (Some("high"), Some("high"), Some("enable_thinking")));
         assert_eq!(parsed["provider"][&second], second_before, "editing one API never rewrites another");
+        let tuned = crate::config::Config::load(&settings, None, None).unwrap();
+        let first_cfg = tuned.named(&first).unwrap();
+        assert_eq!((first_cfg.effort.as_str(), first_cfg.think.as_str(), first_cfg.reasoning.as_str()), ("high", "high", "enable_thinking"), "real config carries per-profile effort and Chat wire format");
         assert_eq!(Safe::usual().unwrap().get(&env1).as_deref(), Some(s1));
         assert_eq!(Safe::usual().unwrap().get(&env2).as_deref(), Some(s2));
 
@@ -1442,7 +1536,7 @@ mod tests {
         let user_home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
         let config_path = std::path::PathBuf::from(std::env::var("SAYHAND_REAL_CONFIG").expect("path to deployed settings.toml"));
         let cfg = crate::config::Config::load(&config_path, None, None).expect("deployed configuration");
-        let p = Profile { id: "live".into(), name: "live".into(), protocol: match cfg.provider.api { Api::Chat => Protocol::Chat, _ => Protocol::Responses }, base_url: cfg.provider.url.clone(), model: cfg.provider.model.clone(), key_env: cfg.provider.key_env.clone(), builtin: None, last_test: None };
+        let p = Profile { id: "live".into(), name: "live".into(), protocol: match cfg.provider.api { Api::Chat => Protocol::Chat, _ => Protocol::Responses }, base_url: cfg.provider.url.clone(), model: cfg.provider.model.clone(), key_env: cfg.provider.key_env.clone(), effort: cfg.provider.effort.clone(), chat_reasoning: ChatReasoning::parse(&cfg.provider.reasoning).unwrap_or_default(), ..Profile::default() };
         let key = Key::load(&p.key_env, &user_home.join(".sayhand").join(".env")).expect("configured API key");
         let h = run_probe(&p, &key).await;
         eprintln!("LIVE API PROBE: {}", serde_json::to_string_pretty(&health_json(&h)).unwrap());
