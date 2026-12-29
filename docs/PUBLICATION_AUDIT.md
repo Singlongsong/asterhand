@@ -140,8 +140,9 @@
 > 本节由最终构建/测试结果更新；任何未运行步骤不会写成已通过。
 
 - `cargo check --release --tests`：通过；最终 `cargo build --release` 成功输出 `target/release/sayhand.exe` 与 `target/release/terminal.exe`，均为 AsterHand 0.3.0 品牌。
-- 最终定向测试（release）：API `9 passed`（在隔离 `USERPROFILE`/临时 home 下实际运行 DPAPI、CRUD、独立语音、模型解析与 loopback HTTP/SSE mock，0 failed）；Chat 适配/思考映射 `5 passed`；配置 `14 passed`；设置窗握手/页面自包含 `6 passed`。
-- 最终全量 `cargo test --release -- --test-threads=4`：**473 passed，18 failed，4 ignored**。18 个失败全部是上游视觉回归测试所需 `testdata/sim/*.png` / `*.json` 未随源快照分发：`agent::tests` 5 项、`frame_history::tests` 2 项、`sim::tests` 2 项、`track::tests` 9 项。`testdata/` 不冒充已有素材、不伪造 fixture，并加入忽略；这与 API 品牌/协议逻辑无关，但全量测试退出码为 101，本报告如实保留。
+- 定向测试（release）：API `9 passed`（在隔离 `USERPROFILE`/临时 home 下实际运行 DPAPI、CRUD、独立语音、模型解析与 loopback HTTP/SSE mock，0 failed）；Chat 适配/思考映射 `5 passed`；配置 `14 passed`；设置窗握手/页面自包含 `6 passed`。
+- 全量 `cargo test --release -- --test-threads=4`（品牌整理后基线）：**473 passed，18 failed，4 ignored**。18 个失败全部是上游视觉回归测试所需 `testdata/sim/*.png` / `*.json` 未随源快照分发：`agent::tests` 5 项、`frame_history::tests` 2 项、`sim::tests` 2 项、`track::tests` 9 项。`testdata/` 不冒充已有素材、不伪造 fixture，并加入忽略；这与 API 品牌/协议逻辑无关，但全量测试退出码为 101，本报告如实保留。
+- 全屏自动隐藏功能提交后：新增 `displays::tests::only_a_window_covering_the_monitor_is_fullscreen` 通过，`displays` 6、`config` 14、`ball` 10（2 ignored，既有桌面测试）、`settings_window` 6 均通过；实际运行验证待机球在全屏前台窗口时隐藏、回到普通窗口后恢复。全量复跑为 **473 passed，19 failed，4 ignored**：除上述 18 个缺失夹具外，上游 `listener::tests::a_session_that_watches` 出现已有计时竞态（偶发未收到 `session.close`）；隔离连续运行 3 次为通过/通过/失败，2 次通过，不涉及本次全屏检测或球渲染代码。
 - 真实 UI 验证：最终二进制的标题栏 `AsterHand`、新星芒图标、窗口类 `asterhand settings`、设置页完整渲染、API 管理列表及“思考强度”下拉界面均已实际运行并截图到 `docs/images/`。为公开截图测试时临时将真实配置备份替换为脱敏演示配置（*.example.test、演示模型名）；结束后已恢复真实 `settings.toml`/`apis.toml` 并核对 SHA-256 与操作前一致。未调用任何付费模型接口。
 - 未联网消耗任何用户 API 额度；模型请求仅在本地 mock/隔离测试路径验证。
 
