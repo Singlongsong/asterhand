@@ -236,6 +236,9 @@ fn hearing(cfg: &config::Config, http: &reqwest::Client) -> Result<Hearing> {
         return Ok(Hearing::Always { live, key, http: http.clone() });
     }
     let to = cfg.transcriber().map_err(anyhow::Error::msg)?;
+    if !to.available {
+        return Ok(Hearing::Held(None));
+    }
     if cfg.hears_all() {
         let key = cfg.key(&to.key_env).with_context(|| format!("不按键说话需要转写服务的 key；也可以将 [provider.{}] live 设为 \"\"", cfg.provider.name))?;
         return Ok(Hearing::Open(Arc::new(transcriber::Transcriber::new(to, key)?)));
@@ -259,10 +262,11 @@ fn check(cfg: &config::Config) -> Result<()> {
     }
     match (cfg.duplex(), cfg.transcriber()) {
         (Some(l), _) => println!("语音：{}（{}），{}，{}", l.model, if l.watch { "音频和屏幕" } else { "仅音频" }, l.url, key(&l.key_env)),
-        (None, Ok(t)) => {
+        (None, Ok(t)) if t.available => {
             let how = if cfg.hears_all() { "直接说话".into() } else { format!("按住 {}", keys::pretty(&cfg.hotkeys.talk)) };
             println!("语音：{how}，{} {}，{}，{}", t.api.name(), t.model, t.url, key(&t.key_env))
         }
+        (None, Ok(_)) => println!("语音：尚未配置自定义语音识别 API，仅支持文字输入"),
         (None, Err(e)) => println!("语音：{e}"),
     }
     match audio::find_mic(&cfg.audio.microphone) {

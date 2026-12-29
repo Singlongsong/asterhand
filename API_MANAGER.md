@@ -1,88 +1,71 @@
-# SayHand 自定义 API 管理
+# SayHand 自定义 API 管理（视觉 + 独立语音）
 
-SayHand 0.2.0 API Manager 版允许把任意 **OpenAI 兼容接口**作为电脑操作 Agent 的视觉/操作模型。服务商名称不写死在代码里：只需填写 API 名称、API Key、API Base URL、Model ID，并选择协议。
+这个版本不再内置任何服务商。OpenAI、DeepSeek、阿里云百炼、OpenRouter、硅基流动、火山引擎、第三方中转站或自建服务，全部由用户在 **API 管理** 里自行填写。产品代码中没有“阿里云百炼”专用卡片、专用运行分支或内置 Key；是否可用只由接口协议和模型本身能力决定。
 
-## 使用
+## 1. 主视觉/操作 API
 
-1. 启动 SayHand，打开设置；主页有 **API 管理**，首次引导页有 **自定义 API**。
-2. 点击 **+ 添加 API**，例如：
+主页进入 **API 管理 → + 添加 API**：
 
-   | 字段 | 示例 |
-   |---|---|
-   | API 名称 | 我的中转站 |
-   | API Base URL | `https://example.com/v1` |
-   | Model ID | `deepseek-chat` |
-   | 协议 | OpenAI Chat Completions API |
-   | API Key | 该服务签发给你的 Key |
+| 字段 | 说明 |
+|---|---|
+| API 名称 | 自己起名，例如“我的中转站” |
+| API Base URL | 例如 `https://example.com/v1`；误贴末尾 `/responses`、`/chat/completions` 或 `/models` 会自动去掉 |
+| API Key | 独立 DPAPI 加密保存；编辑时留空保持原 Key |
+| Model ID | 可直接手填，也可点 **一键获取可用模型** 后从列表选择 |
+| 协议 | OpenAI Responses API 或 OpenAI Chat Completions API |
 
-3. 点击 **测试连接与能力**。测试会真实发送两轮请求并逐项显示结果（见下）。
-4. 点击 **保存配置**。新保存的 API 立即成为当前使用中的 API，重启后仍然保留。可以继续添加其它 API。
-5. 在列表里：
-   - **使用**：立即切换到该 API 与模型，不重启；其它配置和密钥不动。
-   - **设为默认**：给它加默认星标并立即使用。之后切换临时使用的 API 不会丢掉默认标记；删除当前/默认配置时也会优先回退到有效配置。
-   - **编辑**：改名、换地址、换模型或换协议；Key 留空表示保留原 Key。改动模型/地址/协议会使旧能力报告失效，需要重新测试。
-   - **测试连接**：重新验证已保存的配置，结果写入该配置并显示。
-   - **删除**：只删除这个 API 的配置、`[provider.<id>]` 段和它独占的 DPAPI 槽位。内置百炼受保护，不能删除，但可以编辑名称、地址、模型和 Key。
+远程地址必须 HTTPS；只有 `127.0.0.1`、`localhost`、`[::1]` 本机回环地址允许 HTTP。保存新 API 后立即生效。列表支持 **使用**（只切换当前）、**设为默认**（加默认标记并立即使用）、**编辑**、**删除**。每个 API 独立 `[provider.<id>]` 与独立 DPAPI 槽位，改/删一个不会动其它 API；每一个都可以删除，包括从旧版本迁移来的记录。
 
-Base URL 填到版本根路径即可（如 `https://xxx/v1`）；误贴末尾 `/responses` 或 `/chat/completions` 会自动去掉。远程地址必须 HTTPS，只有本机回环地址允许 HTTP，避免 Key 明文过网。
+操作测试 **测试连接与能力** 会真实发送两轮请求（默认主模型）而不是只测 `/models`：
 
-## 支持的两类协议
+1. 生成一张纯红色 64×64 PNG，要求模型调用 `sayhand_probe` 返回颜色和嵌套结构 `ops:[{do:'click',x:32,y:32}]`。
+2. 校验：图片确实被理解（`red`）、工具调用合法、SSE 流式数据事件、嵌套结构化参数。
+3. 第二轮把第一轮的工具调用和 `function_call_output`（返回 `color=blue`）发回，要求模型改用工具结果的 `blue`、`ops:[]`，验证多轮与工具结果回传。
 
-- **OpenAI Responses API**：`POST {Base URL}/responses`，`stream=true` 的 SSE `response.*` 事件。按 SayHand 原有工具调用事件读取（`response.output_item.added`、`response.function_call_arguments.delta/done`、`response.completed`）。通用 Responses 配置使用标准 `tool_choice: "required"`、无需 `service_tier`，并采用无状态回放（不依赖服务端 `previous_response_id` 记忆）。
-- **OpenAI Chat Completions API**：`POST {Base URL}/chat/completions`，`stream=true` 的 `chat.completion.chunk` SSE。适配层把 SayHand 的指令、多模态用户消息、助手 `tool_calls`、`tool` 结果转成 Chat `messages`；把流式 `delta.tool_calls`（可跨多个分片）重新拼成原有的 Responses 事件，直接驱动同一个 `Reader`/执行器。所以不是只支持文字聊天：屏幕截图作为 `image_url: {url: "data:image/...;base64,..."}` 输入，工具参数流式增长时依然可以在完整到达前提前执行动作。若网关忽略 `stream=true` 直接返回普通 `chat.completion` JSON，适配器也能读取，但能力测试会把“未观察到 SSE 流式响应”明确标为未通过。
+五项全都通过才显示绿色“已验证兼容”；任何失败都展示具体原因，不会把纯文本聊天模型伪装成电脑操作模型。测试消耗两轮少量 tokens。保存新草稿后再点已保存项的“测试连接”，报告会持久化并在重启后保留。
 
-Chat 适配只发送通用字段：`model/messages/stream/tools/tool_choice/max_tokens`；不发送只属于 OpenAI 官方专有的 `store/service_tier/reasoning` 等字段。`tool_choice` 使用 `auto`，因为部分兼容服务拒绝 `required`；系统提示和工具描述仍要求模型调用 `act`。只接受标准 `tools[].function` 与 `delta.tool_calls`，不实现各家私有的函数调用协议。模型自身的思考内容不会成为可见文本或动作。
+协议适配边界：
 
-不写死任何厂商：OpenAI、DeepSeek、阿里云百炼、OpenRouter、硅基流动、火山引擎、各类中转站等，只要某个模型及其部署真正提供上述两种兼容协议之一即可自行添加。模型是否“能聊天”不等于“能操作电脑”，最终以能力测试为准。
+- Responses：`POST {Base}/responses`，`stream=true` 的 `response.*` SSE；通用配置使用标准字段、无状态重放，不依赖服务端保存 `previous_response_id`。
+- Chat Completions：`POST {Base}/chat/completions`，把 SayHand 内部请求转换为 Chat `messages`（系统指令、Data URI 截图 `image_url`、assistant `tool_calls`、`tool` 回传），并把分片 `delta.tool_calls` 实时还原为原来的 Responses 事件驱动同一个 `Reader`/执行器。如果网关忽略 `stream=true` 回普通 JSON 也能读取，但探测会明确标流式未通过。仅支持现代 `tools/tool_calls`，不支持旧 `functions/function_call` 或非 OpenAI 原生协议（Anthropic/Gemini 原生格式需经中转转换）。
 
-## 真实能力测试说什么
+## 2. 自定义语音识别 API（与视觉完全独立）
 
-测试不是 `/models` 连通性检查，也不是只发一句“你好”。它生成一张纯红色 64×64 PNG，发送给所填端点，并要求通过名为 `sayhand_probe` 的函数返回：
+API 管理页底部是 **语音识别 API** 卡片，进入后单独填写自己的 Base URL、API Key、Model ID 和协议，**不复用任何主视觉 API 的地址或 Key**。Key 放在独立 `%USERPROFILE%\.sayhand\SAYHAND_SPEECH_API_KEY.dat`，切换视觉 API、删除全部视觉 API 都不影响语音配置和密钥。
 
-- 图片主色的枚举值 `color`；
-- 一个嵌套结构化桌面操作数组 `ops`，其中包含 `{do:"click", x:32, y:32}`。
+支持两种常见语音接口：
 
-第一轮结果逐项判定：
+1. **OpenAI Audio Transcriptions**（`transcriptions`）：`POST {Base}/audio/transcriptions`，multipart/form-data 上传 `speech.wav` 与 `model`，读取响应 JSON 的 `text`。适合 Whisper 类兼容服务，如 `whisper-1`、`gpt-4o-transcribe` 或兼容网关上的 `FunAudioLLM/SenseVoiceSmall` 等（模型名以服务商 `/models` 返回及实际支持为准）。
+2. **Chat Completions Audio**（`chat_audio`）：`POST {Base}/chat/completions`，发送 `messages` 里 `type:"input_audio"` 的 base64 WAV Data URL，读取 `choices[0].message.content`（字符串或文本片段数组）。用于支持这种输入格式的语音模型，例如 `qwen3-asr-flash` 或同类兼容服务。只发送通用字段 `model/messages/stream:false`，不发送某个厂商专属的 `asr_options`。
 
-1. **图片输入与截图理解**：工具参数里的颜色必须正确为 `red`；只连通但看不见图、拒收图片或颜色错误都不通过。
-2. **工具 / 函数调用**：必须实际返回 `sayhand_probe` 且 arguments 是合法 JSON；纯文字回复不通过。
-3. **流式响应（SSE）**：必须收到至少两个数据事件（Chat 还统计参数增量片段）；普通 JSON 或单个事件不算流式通过。
-4. **SayHand 结构化操作指令**：嵌套 `ops` 的字段/枚举/坐标必须符合要求，验证模型不是只会返回扁平文本或任意字符串参数。
+语音配置保存后写入 `settings.toml` 的 `[transcribe.custom]`（协议、模型、地址、独立 `key_env`），每个由本程序管理的视觉 provider 的 `transcribe` 固定为 `"custom"`。没有配置语音 API 时，程序仍可启动、看屏幕、控制鼠标键盘和文字输入，只是按住说话暂不可用；配置后即时作为语音后端，重启保留。可在语音页同样点 **一键获取可用模型**：使用当前输入框里的地址和 Key（编辑已保存语音配置时 Key 留空则使用独立保存的语音 Key）调用 `GET {Base}/models`。
 
-随后把第一轮的 `function_call` + `function_call_output`（内容 `color=blue`）按无状态重放方式发回第二轮，要求模型再次调用工具并把颜色改为工具返回的 **blue**、`ops` 为空数组。这一轮同时检验：
+语音识别是否支持某模型取决于该模型/网关是否真的实现上述两种协议之一；`/models` 只负责列出 ID，不代表每个列出的模型都能转写。
 
-5. **多轮对话与工具结果回传**：必须是 `blue`（而不是继续看图报 `red` 或索性只回文字），证明工具调用历史与 `tool`/`function_call_output` 回传路径对这个服务有效。
+## 3. 一键获取可用模型
 
-五项全部通过才显示绿色“已验证兼容”；任何一项失败都会显示红色报告、具体失败原因和“该模型不能作为 SayHand 主视觉操作模型”。网络/鉴权错误也作为连接失败直接显示。报告只包含模型输出片段、状态与耗时，不包含 Key。测试或保存不会阻止你稍后重试；但未经通过验证的模型可能在实际操作中无法执行动作，界面不会把它伪装成兼容。
+主 API 编辑页与语音编辑页的 Model ID 下都有 **一键获取可用模型**：
 
-测试真实发送到所填端点，会消耗该服务少量 tokens（两轮，含一张极小图和工具 schema）。代理服务若把 `/v1/responses` 或 `/v1/chat/completions` 错误路由到别的接口、剥离图片、丢弃工具历史、返回非标准事件，报告会如实失败。
+- 后端 `GET {Base URL}/models`，带 `Authorization: Bearer <当前输入的 Key>`；同一编辑页里 Key 留空且是已保存配置时使用该配置自己的 DPAPI Key。新草稿未填 Key 时发无鉴权请求（适合本地无 Key 服务）。
+- 兼容常见返回：`{"object":"list","data":[{"id":"..."}]}`、`{"models":[{"id":"..."}]}` / `{"models":[{"name":"..."}]}`、字符串数组、对象里的 `model` 字段；去重并按名称排序。
+- 前端显示已获取数量和下拉列表，点选即填入 Model ID；仍保留手输入口。若只返回一个模型且当前为空会自动选中。
+- HTTP 错误/非 JSON/空列表显示明确原因；错误文本中的 Key 经 `Key::redact` 清洗，不返回给界面明文 Key。
 
-## 安全与持久化
+该功能依赖服务端提供 OpenAI 风格的 `GET /models`。有的服务商不提供或路径不同，此时仍可手动填写 Model ID，不影响保存和实际调用。
 
-- 程序所在目录（与 `settings.toml` 同目录，即 `Home`）下的 `apis.toml`：仅保存显示名、协议、Base URL、Model ID、生成的 provider id、Key 槽位名和最近测试报告。**没有 Key 明文**。请先把程序解压到固定可写目录再长期使用；从压缩包临时目录直接运行时 Windows 可能在退出后清理该目录。
-- `%USERPROFILE%\.sayhand\SAYHAND_API_<id>_KEY.dat` 等：每个自定义 API 独立一个 Windows DPAPI 槽位（`CryptProtectData`，绑定当前 Windows 用户），由 `Safe::put/get/cut` 写入/清除；设置页只拿得到 `hasKey: true/false`，从不把 Key 读回界面。内置百炼继续沿用原有 `DASHSCOPE_API_KEY.dat`，原 Key 不迁移、不覆盖。
-- 运行时配置仍由原有 `[provider.<id>]` / `[model].provider` 驱动：每个 API 有独立段，修改/删除一个只改它自己的段，不改其它段。`apis.toml` 先写 `.part` 再原子替换。重启只重新读这两个文件，因此配置、默认/当前选择和密钥长期保留。
-- 编辑已有 API 时 Key 留空不会覆盖旧密钥；删除只清掉该 profile 独占槽位。
-- 错误信息先经过 `Key::redact`，不打印 Key；测试请求只把 Key 放进 `Authorization: Bearer` 头，不写入 URL/日志/状态。页面本身 CSP `default-src 'none'` 且不加载任何外部资源；新增的 API 管理代码不发起网页请求，网络请求都发生在 Rust 后端测试函数中。
-- 不做明文凭据导出：迁移到另一 Windows 用户/机器后需要在界面重新填 Key。
+## 4. 安全、持久化与数据迁移
 
-## 保留的原有功能与独立语音
+- 程序目录（与 `settings.toml` 同目录）的 `apis.toml`：只保存显示名、协议、Base URL、Model ID、生成的 provider id、Key 槽位名和最近能力报告，不含 Key 明文。
+- 每个视觉 API 独立 `%USERPROFILE%\.sayhand\SAYHAND_API_<id>_KEY.dat`；语音独立 `SAYHAND_SPEECH_API_KEY.dat`；均使用 Windows DPAPI（当前 Windows 用户绑定）并由 `Safe::put/get/cut` 管理。界面状态只返回 `hasKey`，从不读回 Key。错误信息脱敏，Key 只放请求 `Authorization` 头，不进 URL、配置、日志。
+- `apis.toml` 先写 `.part` 再原子替换；settings 更新只改目标行。重启重新读盘，配置、密钥槽、默认/当前选择、语音配置、测试报告均保留。
+- **从上一版升级**：上一版的内置百炼不是直接丢弃，而是自动迁移为普通用户配置——普通 `Responses` API（名字“已迁移的 API”，无内置标志，可编辑/删除/设为默认），以及独立的通用 `ChatAudio` 语音配置（`qwen3-asr-flash`）。旧语音 Key 从原 DPAPI 槽一次性复制到新的独立语音槽，原 Key 保留给迁移后的视觉配置。迁移后 `apis.toml` 不再含 `builtin`，`settings.toml` 使用 `api="responses"`、`transcribe="custom"` 和 `[transcribe.custom]`。若从更早版本只有 `settings.toml` 没有 `apis.toml` 也同样迁移。全新安装不创建任何 API，也不再写入内置百炼配置。
+- 旧版官方 OpenAI/ChatGPT/DeepSeek 账号入口仍保留在后端兼容路径中；界面不再显示内置阿里云百炼入口（首次引导、模型切换、旧语音选择均已移除）。新用户直接走自定义 API 即可。
 
-- 内置阿里云百炼配置在首次打开 API 管理时从现有 `settings.toml` 无损接纳，运行时仍用 `aliyun` 专用适配（DashScope Responses + `qwen3-asr-flash`）。原有 `[provider.aliyun]` 字段、Key、提示词目录和设置都保留。
-- 语音识别独立于主视觉模型：API 管理页底部“语音识别”可选 `阿里云百炼 qwen3-asr-flash` / `OpenAI gpt-transcribe` / `DeepSeek asr`，对应原有 `[transcribe.*]` 后端与各自原始凭据。所选服务写入受管 API 段的 `transcribe`，与主 `api/model/url/key_env` 分开；切换主视觉 API 不会改变语音选择，换视觉模型也不会换 ASR 模型。
-- 原有 OpenAI 官方账号 / ChatGPT 订阅 / DeepSeek 官方账号入口仍保留在主设置页，不强制迁移。若当前启用自定义 API，主页会显示模型名及 API 管理入口；切回官方账号可继续使用原账号页。
-- 截屏尺寸、屏幕标注、鼠标键盘执行器、`act` 等工具 schema、多轮 `telling_all`、错误修复、记忆偏好等均沿用原实现。Chat Completions 只是新增同一内部事件协议的另一条传输/格式适配。
+## 5. 测试与验证
 
-## 已知边界
-
-- 只有官方兼容的 Responses 或 Chat Completions 形态被支持；Anthropic Messages、Gemini 原生 generateContent 等非 OpenAI 协议需由中转站转换为兼容格式后再添加。
-- 未实现 Chat 的旧式 `functions`/`function_call` 字段（只支持现代 `tools`/`tool_calls`）、仅文本模型、或没有函数工具/图像能力的服务无法作为 SayHand 主模型；测试会报告失败。
-- Chat Completions 通常不保证前缀缓存命中，长任务费用与上下文长度、供应商计费有关；UI 兼容性报告不包含价格。
-- 我们没有各个商业服务商的实测 Key，因此自动化用真实 loopback HTTP/SSE 网关验证两种协议、图片、分片工具调用与两轮回传；对用户已配置的阿里云百炼可运行 UI “测试连接”或文档所述的真实探测确认账户/模型的实际表现。
-- 连接测试只能证明探测时该端点和模型满足五项能力，不保证中转站后续不换模型或降低流式/工具支持；更换地址或模型后请重新测试。
-
-## 本次构建的验证记录（2026-12-29）
-
-- Release 单元测试新增项全部通过：Chat 请求转换与分片流到 `Reader`、Chat 忽略 `stream` 时的 JSON 回退、Responses SSE、两种协议的 loopback 真实 HTTP 两轮探测（含截图 Data URI、Bearer 头、第二轮回传 `tool_call_id`/`function_call_output`）、DPAPI 隔离的 API 增删改/默认与临时切换/重启持久化/报告持久化/真实 `Config::load`。
-- 真实阿里云百炼已配置账户（`qwen3.8-flash`，华北2）：通过五项能力探测，耗时约 **2.5 秒**；第一轮识别红色并返回完整结构化 `ops`，第二轮正确采用工具结果 `blue`。这次探测会消耗两轮少量 token。
-- 原版官方 OpenAI/DeepSeek 外网账户未在本次交付中重新登录消耗额度；DeepSeek 无状态多轮前缀回放的原测试已恢复通过，原有 Provider 行为保持不变。
+- Chat 适配：截图/工具/多轮回传转换、分片 `delta.tool_calls` 驱动 `Reader`、非流式 JSON 回退。
+- 真实 loopback HTTP/SSE：Chat 与 Responses 两种主模型协议各发两轮，检查 Bearer、`/v1/chat/completions` 或 `/v1/responses`、图片 Data URI、工具调用与第二轮工具结果；`GET /models` 成功解析排序、错误脱敏。
+- 隔离临时 Windows 用户下的 DPAPI 集成测试：全新安装无内置、两套视觉 API 独立保存/编辑/删除、默认与临时切换、独立语音保存/改协议不改视觉、删除全部视觉后语音 Key 和配置仍在、真实 `Config::load` 解析生成配置、能力报告重启持久化、旧百炼 store/settings 自动迁移后普通删除且语音保留。
+- 语音转写器原有 DeepSeek/OpenAI 测试保留；实际用离线合成的 16 kHz WAV（“Open Notepad and type hello world.”）调用通用 `ChatAudio` 后端，`qwen3-asr-flash` 未借助任何 `aliyun` 专用运行时，0.90 秒返回可匹配的英文转写（“Open Notepad and type "Hello World."”，输出中有一个换行）。OpenAI Whisper 风格的 multipart `/audio/transcriptions` 由保留的原有测试和自定义配置解析共同覆盖。
+- 实际已配置的 `qwen3.8-flash` 通过普通自定义 `Responses` 配置（`api="responses"`，非 `aliyun`）运行能力探测，五项全部通过（约 2.0 秒）。
+- 最终 GUI 实测：旧配置打开 API 管理后显示“已迁移的 API”（普通、可删除）+ 独立“语音识别 API / Chat Audio”卡片；主模型和语音编辑页的“一键获取可用模型”都实际从已配置的 DashScope `/models` 拉回 197 个 ID；语音独立 DPAPI 槽 `SAYHAND_SPEECH_API_KEY.dat` 已生成，旧 `DASHSCOPE_API_KEY.dat` 保留。

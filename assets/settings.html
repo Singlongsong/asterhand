@@ -190,6 +190,17 @@ select.api-input{appearance:auto;cursor:pointer}
 .api-voice label{font-size:14px;flex:none}
 .api-voice select{flex:1;min-width:0;min-height:36px;padding:4px 8px;border:0;border-radius:9px;background:var(--soft);font-size:13px}
 .api-confirm{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--bad)}
+/* model discovery and the independent speech API card */
+.api-model-row{display:flex;align-items:center;gap:9px;margin-top:7px}
+.api-models-btn{flex:none;background:#e9edf7;color:#273652;font-weight:500}
+.api-models-msg{margin-top:6px;padding:7px 9px;border-radius:9px;font-size:12px;line-height:1.5;overflow-wrap:anywhere;user-select:text}
+.api-models-msg.bad{background:#fbeceb;color:var(--bad)}
+.api-models-ok{margin-top:6px;padding:7px 9px;border-radius:10px;background:#eaf5ec}
+.api-models-ok .api-input{background:#fff;min-height:38px;font-size:13px}
+.api-speech-card{flex:none;margin-top:8px;padding:9px 11px 11px;border-radius:14px;background:var(--soft)}
+.api-speech-card .api-btn{background:#fff}
+.api-speech-card .api-btn.pri{background:var(--btn);color:#fff}
+.api-speech-card .api-actions{margin-top:7px}
 </style>
 </head>
 <body>
@@ -315,16 +326,18 @@ const space = (h) => el("div", { style: `height:${h}px;flex:none` });
 // --- the pages ---
 
 const gpt = () => state.use === "gpt";
-const any = () => state.acc.deepseek || state.acc.plan || state.acc.api || state.acc.aliyun || state.acc.custom;
+const any = () => state.acc.deepseek || state.acc.plan || state.acc.api || state.acc.custom;
 const ask = (who, from) => move({ page: who === "plan" ? "login" : "key", who, from });
 const langs = () => ({ id: "lang", name: "language", value: state.lang, options: [["zh", "中文"], ["en", "English"]] });
 
 // Where the ball is on each page: how large, how far down its middle. 0: not there.
 const BALL = { hello: [264, 226], first: [128, 112], mic: [172, 142], talk: [104, 100], ready: [264, 226], home: [108, 78] };
 
-// --- API manager: list, edit, save, delete, default/active switch and real capability test ---
+// --- API manager: only user-owned APIs; independent custom speech; one-click model discovery ---
 const apiProfiles = () => apiState?.profiles || [];
+const apiSpeech = () => apiState?.speech || { configured: false };
 const apiProtocolName = (p) => (p === "chat" ? "Chat Completions" : "Responses");
+const speechProtocolName = (p) => (p === "chat_audio" ? "Chat Audio" : "Audio Transcriptions");
 const apiBadge = (words, cls) => el("span", { class: "api-badge " + (cls || "") }, words);
 const apiButton = (words, onclick, more) => el("button", { class: "api-btn", onclick, ...more }, words);
 
@@ -332,9 +345,16 @@ function openApis() {
   const from = view.setup ? "first" : "home";
   apiState = null;
   view.apiDraft = null;
+  view.voiceDraft = null;
   view.apiReport = null;
   view.apiBusy = "";
   view.apiDelete = "";
+  view.apiErr = "";
+  view.voiceErr = "";
+  view.apiModels = [];
+  view.apiModelsTarget = "";
+  view.apiModelsBusy = "";
+  view.apiModelsError = "";
   tell("apis", { action: "list" });
   move({ page: "apis", from, apiErr: "" });
 }
@@ -344,15 +364,51 @@ function editApi(p) {
   view.apiErr = "";
   view.apiBusy = "";
   view.apiDelete = "";
+  view.apiModels = [];
+  view.apiModelsTarget = "visual";
+  view.apiModelsBusy = "";
+  view.apiModelsError = "";
   view.apiDraft = p
-    ? { id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, key: "", builtin: p.builtinKind || "", hasKey: p.hasKey }
-    : { id: "", name: "", protocol: "responses", baseUrl: "", model: "", key: "", builtin: "", hasKey: false };
+    ? { id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, key: "", hasKey: p.hasKey }
+    : { id: "", name: "", protocol: "responses", baseUrl: "", model: "", key: "", hasKey: false };
   move({ page: "api-edit" });
+}
+
+function editSpeech() {
+  const s = apiSpeech();
+  view.voiceErr = "";
+  view.apiErr = "";
+  view.apiBusy = "";
+  view.apiModels = [];
+  view.apiModelsTarget = "speech";
+  view.apiModelsBusy = "";
+  view.apiModelsError = "";
+  view.voiceDraft = { baseUrl: s.baseUrl || "", model: s.model || "", protocol: s.protocol || "transcriptions", key: "", hasKey: !!s.hasKey };
+  move({ page: "speech-edit" });
+}
+
+function apiFetchModels(target) {
+  const d = target === "speech" ? view.voiceDraft : view.apiDraft;
+  if (!d || view.apiModelsBusy || view.apiBusy) return;
+  if (!(d.baseUrl || "").trim()) {
+    view.apiModelsTarget = target;
+    view.apiModels = [];
+    view.apiModelsError = "请先填写 API Base URL，再一键获取模型";
+    target === "speech" ? (view.voiceErr = "") : (view.apiErr = "");
+    return draw();
+  }
+  view.apiModelsTarget = target;
+  view.apiModels = [];
+  view.apiModelsBusy = target;
+  view.apiModelsError = "";
+  target === "speech" ? (view.voiceErr = "") : (view.apiErr = "");
+  tell("apis", { action: "models", target, id: d.id || "", baseUrl: d.baseUrl.trim(), key: d.key || "" });
+  draw();
 }
 
 function apiSaveDraft() {
   const d = view.apiDraft;
-  if (!d || view.apiBusy) return;
+  if (!d || view.apiBusy || view.apiModelsBusy) return;
   view.apiErr = "";
   view.apiBusy = "save";
   tell("apis", { action: "save", id: d.id || "", name: (d.name || "").trim(), key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol });
@@ -361,7 +417,7 @@ function apiSaveDraft() {
 
 function apiTestDraft() {
   const d = view.apiDraft;
-  if (!d || view.apiBusy) return;
+  if (!d || view.apiBusy || view.apiModelsBusy) return;
   view.apiErr = "";
   view.apiReport = null;
   view.apiBusy = "test";
@@ -375,6 +431,15 @@ function apiTestSaved(p) {
   view.apiReport = null;
   view.apiBusy = "test:" + p.id;
   tell("apis", { action: "test", id: p.id });
+  draw();
+}
+
+function speechSaveDraft() {
+  const d = view.voiceDraft;
+  if (!d || view.apiBusy || view.apiModelsBusy) return;
+  view.voiceErr = "";
+  view.apiBusy = "saveVoice";
+  tell("apis", { action: "saveVoice", key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol });
   draw();
 }
 
@@ -395,10 +460,10 @@ function apiCard(p) {
   if (!p.isDefault) buttons.push(apiButton("设为默认", () => { view.apiErr = ""; tell("apis", { action: "default", id: p.id }); }, { id: "api-default-" + p.id }));
   buttons.push(apiButton(busy === "test:" + p.id ? "测试中…" : "测试连接", () => apiTestSaved(p), { id: "api-test-" + p.id, disabled: busy === "test:" + p.id || busy === "delete" }));
   buttons.push(apiButton("编辑", () => editApi(p), { id: "api-edit-" + p.id }));
-  if (!p.builtin) buttons.push(apiButton("删除", () => move({ apiDelete: p.id, apiErr: "" }), { id: "api-delete-" + p.id, class: "api-btn warn" }));
+  buttons.push(apiButton("删除", () => move({ apiDelete: p.id, apiErr: "" }), { id: "api-delete-" + p.id, class: "api-btn warn" }));
   return el("div", { class: "api-card", id: "api-card-" + p.id },
     el("div", { class: "api-title" }, el("strong", {}, p.name),
-      p.isActive && apiBadge("使用中", "on"), p.isDefault && apiBadge("默认"), p.builtin && apiBadge("百炼内置"),
+      p.isActive && apiBadge("使用中", "on"), p.isDefault && apiBadge("默认"),
       health && apiBadge(health.ok ? "已验证兼容" : "未通过能力测试", health.ok ? "good" : "bad")),
     el("div", { class: "api-meta" }, "模型 ", p.model, " · ", apiProtocolName(p.protocol)),
     el("div", { class: "api-meta", style: "user-select:text" }, p.baseUrl),
@@ -411,25 +476,44 @@ function apiCard(p) {
     (report || (p.lastTest && view.apiReport && view.apiReport.id === p.id)) && apiReportView(report || p.lastTest));
 }
 
-function apiVoiceRow() {
-  const sel = el("select", { id: "api-voice", "aria-label": "语音识别服务（独立于主视觉模型）", onchange: (ev) => { view.apiErr = ""; tell("apis", { action: "voice", voice: ev.target.value }); } },
-    ...(apiState?.voices || []).map((v) => el("option", { value: v.id, selected: v.id === apiState.voice }, v.name + (v.available ? "" : "（未连接）"))));
-  view.apiBusy = view.apiBusy || "";
-  return el("div", { class: "api-voice" }, el("label", { for: "api-voice" }, "语音识别"), sel);
+function apiSpeechCard() {
+  const s = apiSpeech();
+  const health = s.lastTest;
+  return el("div", { class: "api-speech-card", id: "api-speech-card" },
+    el("div", { class: "api-title" }, el("strong", {}, "语音识别 API"),
+      s.configured ? apiBadge("独立生效中", "on") : apiBadge("未配置"),
+      health && apiBadge(health.ok ? "可用" : "不可用", health.ok ? "good" : "bad")),
+    el("div", { class: "api-meta" }, s.configured ? `模型 ${s.model} · ${speechProtocolName(s.protocol)}` : "自定义 API、Key、Model ID，与主视觉模型完全独立"),
+    s.configured && el("div", { class: "api-meta", style: "user-select:text" }, s.baseUrl),
+    s.configured && el("div", { class: "api-meta" }, s.hasKey ? "语音 API Key 已独立加密保存" : "尚未保存语音 API Key"),
+    el("div", { class: "api-actions" }, apiButton(s.configured ? "修改语音识别" : "配置语音识别", editSpeech, { id: "speech-config", class: s.configured ? "api-btn" : "api-btn pri" })));
+}
+
+function apiModelPicker(target, d, prefix, focused) {
+  const list = view.apiModelsTarget === target ? view.apiModels : [];
+  return el("div", { class: "api-model-tools" },
+    el("div", { class: "api-model-row" },
+      el("button", { class: "api-btn api-models-btn", id: prefix + "-models", disabled: !!view.apiModelsBusy || !!view.apiBusy, onclick: () => apiFetchModels(target) }, view.apiModelsBusy === target ? "正在获取模型…" : "一键获取可用模型"),
+      el("span", { class: "api-hint", style: "margin:0" }, "GET /models")),
+    view.apiModelsError && view.apiModelsTarget === target && el("div", { class: "api-models-msg bad", role: "alert", id: prefix + "-models-error" }, view.apiModelsError),
+    list.length > 0 && el("div", { class: "api-models-ok", id: prefix + "-models-result" },
+      el("div", { class: "api-hint", style: "color:var(--ink)" }, `已获取 ${list.length} 个模型，点选即可填入 Model ID：`),
+      el("select", { class: "api-input", id: prefix + "-model-pick", style: "margin-top:6px", "aria-label": "选择可用模型", onchange: (ev) => { if (ev.target.value) { d.model = ev.target.value; draw(); } } },
+        el("option", { value: "", disabled: true, selected: !list.includes(d.model) }, "请选择可用模型"),
+        ...list.map((m) => el("option", { value: m, selected: m === d.model }, m)))));
 }
 
 function apiEditor() {
   const d = view.apiDraft;
   if (!d) { move({ page: "apis" }); return []; }
-  const busy = !!view.apiBusy;
+  const busy = !!view.apiBusy || !!view.apiModelsBusy;
   const textInput = (key, id, type, placeholder, attrs) => el("input", { class: "api-input", id, type: type || "text", placeholder, value: d[key] || "", autocomplete: "off", spellcheck: "false", ...(attrs || {}), oninput: (ev) => { d[key] = ev.target.value; if (view.apiErr) { view.apiErr = ""; } } });
   const select = el("select", { class: "api-input", id: "api-protocol", onchange: (ev) => { d.protocol = ev.target.value; } },
-    el("option", { value: "responses", selected: d.protocol === "responses" }, "OpenAI Responses API（/responses）"),
-    el("option", { value: "chat", selected: d.protocol === "chat" }, "OpenAI Chat Completions API（/chat/completions）"));
-  if (d.builtin === "aliyun") select.disabled = true;
-  const save = go(busy && view.apiBusy === "save" ? "保存中…" : "保存配置", apiSaveDraft, { id: "api-save" });
+    el("option", { value: "responses", selected: d.protocol === "responses" }, "OpenAI Responses API"),
+    el("option", { value: "chat", selected: d.protocol === "chat" }, "OpenAI Chat Completions API"));
+  const save = go(view.apiBusy === "save" ? "保存中…" : "保存配置", apiSaveDraft, { id: "api-save" });
   save.disabled = busy;
-  const test = go(busy && view.apiBusy === "test" ? "测试中（可能需几十秒）…" : "测试连接与能力", apiTestDraft, { id: "api-test", class: "go plain" });
+  const test = go(view.apiBusy === "test" ? "测试中（可能需几十秒）…" : "测试连接与能力", apiTestDraft, { id: "api-test", class: "go plain" });
   test.disabled = busy;
   return [
     el("div", { class: "api-head", style: "margin-top:2px" }, el("h1", {}, d.id ? "编辑 API" : "添加 API")),
@@ -437,20 +521,53 @@ function apiEditor() {
       el("label", { class: "api-label", for: "api-name" }, "API 名称 ", el("b", {}, "*")),
       textInput("name", "api-name", "text", "例如：我的中转站", { maxlength: 64 }),
       el("label", { class: "api-label", for: "api-url" }, "API Base URL ", el("b", {}, "*")),
-      textInput("baseUrl", "api-url", "url", "https:" + "//example.com/v1", { inputmode: "url" }),
-      el("div", { class: "api-hint" }, "兼容 OpenAI 的服务地址请填到 /v1 这一层；只需更换这里的地址和模型，无需改源代码。远程地址必须使用 https。"),
-      el("label", { class: "api-label", for: "api-model" }, "Model ID ", el("b", {}, "*")),
-      textInput("model", "api-model", "text", "例如：deepseek-chat、qwen3.8-flash、gpt-4.1-mini", { maxlength: 200 }),
-      el("label", { class: "api-label", for: "api-protocol" }, "API 协议"),
-      select,
-      el("div", { class: "api-hint" }, d.builtin === "aliyun" ? "此内置配置继续使用阿里云百炼专用适配，保留语音和原有行为。要接入其它协议请新建 API。" : "Responses 与 Chat Completions 都会转换为 SayHand 的屏幕操作工具协议，并检查图片、工具调用、SSE 流、多轮与结构化指令。"),
+      textInput("baseUrl", "api-url", "url", "例如：https:" + "//example.com/v1", { inputmode: "url" }),
+      el("div", { class: "api-hint" }, "所有服务都走同一套自定义配置，不再有内置服务商。地址填到 /v1 这一层；远程必须 HTTPS。"),
       el("label", { class: "api-label", for: "api-key" }, "API Key ", d.hasKey ? "" : el("b", {}, "*")),
       textInput("key", "api-key", "password", d.hasKey ? "已加密保存；留空表示不修改" : "粘贴该服务的 API Key", { autocomplete: "new-password" }),
-      el("div", { class: "api-hint" }, "Key 只通过 Windows DPAPI 加密保存在本机当前用户目录，每个 API 使用独立槽位；不会明文写进配置文件、日志或由界面读回。"),
+      el("div", { class: "api-hint" }, "可先填地址和 Key，再点下方“一键获取可用模型”。Key 只进 Windows DPAPI 独立加密槽，不写入配置、日志或页面状态。"),
+      el("label", { class: "api-label", for: "api-model" }, "Model ID ", el("b", {}, "*")),
+      textInput("model", "api-model", "text", "手动填写，或从下方列表选择", { maxlength: 200 }),
+      apiModelPicker("visual", d, "api"),
+      el("label", { class: "api-label", for: "api-protocol" }, "主模型 API 协议"),
+      select,
+      el("div", { class: "api-hint" }, "Responses 与 Chat Completions 都会转换为 SayHand 的屏幕操作工具协议，并检查图片、工具调用、SSE、多轮与结构化指令。"),
       view.apiErr && el("div", { class: "api-err", id: "api-error", role: "alert" }, view.apiErr),
       view.apiReport && apiReportView(view.apiReport),
       el("div", { class: "api-foot" }, test, save),
-      el("div", { class: "api-hint", style: "margin-top:7px" }, "保存后立即作为当前 API 使用。编辑已有配置时可先测试，再决定是否保存。"),
+      el("div", { class: "api-hint", style: "margin-top:7px" }, "保存后立即作为当前 API 使用。模型列表来自该地址的 GET /models；也可随时手动输入其它模型 ID。"),
+    ),
+  ];
+}
+
+function apiSpeechEditor() {
+  const d = view.voiceDraft;
+  if (!d) { move({ page: "apis" }); return []; }
+  const busy = !!view.apiBusy || !!view.apiModelsBusy;
+  const textInput = (key, id, type, placeholder, attrs) => el("input", { class: "api-input", id, type: type || "text", placeholder, value: d[key] || "", autocomplete: "off", spellcheck: "false", ...(attrs || {}), oninput: (ev) => { d[key] = ev.target.value; if (view.voiceErr) view.voiceErr = ""; } });
+  const select = el("select", { class: "api-input", id: "speech-protocol", onchange: (ev) => { d.protocol = ev.target.value; } },
+    el("option", { value: "transcriptions", selected: d.protocol === "transcriptions" }, "OpenAI Audio Transcriptions"),
+    el("option", { value: "chat_audio", selected: d.protocol === "chat_audio" }, "Chat Completions Audio"));
+  const save = go(view.apiBusy === "saveVoice" ? "保存中…" : "保存语音配置", speechSaveDraft, { id: "speech-save" });
+  save.disabled = busy;
+  return [
+    el("div", { class: "api-head", style: "margin-top:2px" }, el("h1", {}, "语音识别 API")),
+    el("div", { class: "api-form" },
+      el("div", { class: "api-hint", style: "margin-top:2px;color:var(--ink)" }, "独立的自定义语音转写后端：不复用任何主视觉 API 的地址或 Key，切换视觉模型也不影响语音识别。"),
+      el("label", { class: "api-label", for: "speech-url" }, "API Base URL ", el("b", {}, "*")),
+      textInput("baseUrl", "speech-url", "url", "例如你的语音服务兼容地址", { inputmode: "url" }),
+      el("label", { class: "api-label", for: "speech-key" }, "API Key ", d.hasKey ? "" : el("b", {}, "*")),
+      textInput("key", "speech-key", "password", d.hasKey ? "已独立加密保存；留空表示不修改" : "粘贴语音服务的 API Key", { autocomplete: "new-password" }),
+      el("div", { class: "api-hint" }, "可先填地址和 Key，一键获取该 API 的可用模型并选择；Key 保存在独立的 DPAPI 槽位，与主视觉 API 完全隔离。"),
+      el("label", { class: "api-label", for: "speech-model" }, "语音 Model ID ", el("b", {}, "*")),
+      textInput("model", "speech-model", "text", "例如：whisper-1、qwen3-asr-flash", { maxlength: 200 }),
+      apiModelPicker("speech", d, "speech"),
+      el("label", { class: "api-label", for: "speech-protocol" }, "语音 API 协议"),
+      select,
+      el("div", { class: "api-hint" }, d.protocol === "chat_audio" ? "POST {Base URL}/chat/completions：发送 base64 WAV 的 input_audio 消息，读取 choices[].message.content。适用于支持 Chat 音频输入的模型（如 qwen3-asr-flash）。" : "POST {Base URL}/audio/transcriptions：multipart 上传 speech.wav + model，读取 JSON text。适用于 Whisper 等 OpenAI Audio Transcriptions 兼容服务。"),
+      view.voiceErr && el("div", { class: "api-err", id: "speech-error", role: "alert" }, view.voiceErr),
+      el("div", { class: "api-foot" }, save),
+      el("div", { class: "api-hint", style: "margin-top:7px" }, "保存后立即作为按住说话时的语音识别后端；重启后仍保留。若不配置，主视觉与文字输入仍可使用。"),
     ),
   ];
 }
@@ -466,8 +583,9 @@ const PAGES = {
   first: () => [
     space(140),
     el("h1", { class: "center" }, w("connectTitle")),
-    el("div", { class: "rows", style: "margin-top:24px" }, ["aliyun", "deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") }, el("span", { class: "fill" }, name(who)), icon("more"))),
-      el("button", { class: "row", id: "f-custom", onclick: openApis }, el("span", { class: "fill" }, "自定义 API"), el("span", { class: "note" }, "OpenAI 兼容"), icon("more"))),
+    el("div", { class: "rows", style: "margin-top:24px" },
+      el("button", { class: "row", id: "f-custom", onclick: openApis }, el("span", { class: "fill" }, "添加自定义 API"), el("span", { class: "note" }, "视觉 + 语音"), icon("more")),
+      ["deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") }, el("span", { class: "fill" }, name(who)), icon("more")))),
     el("div", { class: "end" }, dots(0)),
   ],
 
@@ -514,18 +632,19 @@ const PAGES = {
     const profiles = apiProfiles();
     return [
       head,
-      el("div", { class: "api-hint", style: "margin-top:5px;flex:none" }, "添加任意 OpenAI 兼容服务，保存多个配置并随时切换。修改一个 API 不会影响其它 API。"),
+      el("div", { class: "api-hint", style: "margin-top:5px;flex:none" }, "所有服务均由你自行添加，没有内置服务商。可保存多个 API、随时切换；每个 API 的地址、Key、模型和协议互不影响。"),
       view.apiErr && el("div", { class: "api-err", role: "alert", style: "flex:none" }, view.apiErr),
       el("div", { class: "api-wrap" },
         profiles.length === 0 && el("p", { class: "api-hint", style: "margin-top:24px" }, "还没有 API 配置。点击右上角“添加 API”开始。"),
         ...profiles.map(apiCard)),
-      apiVoiceRow(),
-      el("div", { class: "api-hint", style: "margin-top:6px;flex:none" }, "语音识别与主视觉模型独立选择；切换上方 API 不会改变语音识别服务。"),
+      apiSpeechCard(),
       view.setup && el("div", { style: "display:flex;justify-content:center;flex:none;margin-top:4px" }, text("稍后再设置，先返回", () => move({ page: "first" }), { id: "api-later" })),
     ];
   },
 
   "api-edit": () => apiEditor(),
+
+  "speech-edit": () => apiSpeechEditor(),
 
   prefs: () => {
     const p = state.prefs, send = () => tell("prefs", { text: p.lines.join("\n") });
@@ -641,12 +760,12 @@ const PAGES = {
 
   voice: () => [
     el("h1", {}, w("hears")),
-    el("div", { class: "rows", style: "margin-top:20px" }, ["deepseek", "api", "aliyun"].map((who) => accountRow(who, state.voice === who, state.acc[who], () => (state.acc[who] ? (choose("voice", who, "", who), view.setup && leave()) : ask(who, "voice"))))),
+    el("div", { class: "rows", style: "margin-top:20px" }, ["deepseek", "api"].map((who) => accountRow(who, state.voice === who, state.acc[who], () => (state.acc[who] ? (choose("voice", who, "", who), view.setup && leave()) : ask(who, "voice"))))),
     view.setup && text(w("later"), leave, { class: "txt end", style: "align-self:center" }),
   ],
 };
 
-const BACK = { first: () => "hello", mic: () => (any() ? "hello" : "first"), talk: () => "mic", ready: () => "talk", account: () => "home", prefs: () => "home", apis: () => view.from || "home", "api-edit": () => "apis", voice: () => (view.setup ? "" : "account"), key: () => view.from, login: () => view.from };
+const BACK = { first: () => "hello", mic: () => (any() ? "hello" : "first"), talk: () => "mic", ready: () => "talk", account: () => "home", prefs: () => "home", apis: () => view.from || "home", "api-edit": () => "apis", "speech-edit": () => "apis", voice: () => (view.setup ? "" : "account"), key: () => view.from, login: () => view.from };
 const SKIP = { first: "mic", mic: "talk", talk: "ready" };
 
 // An account is there and everything about it has been asked.
@@ -710,6 +829,19 @@ function move(to) {
     view.apiReport = null;
     view.apiErr = "";
     view.apiBusy = "";
+    view.apiModels = [];
+    view.apiModelsTarget = "";
+    view.apiModelsBusy = "";
+    view.apiModelsError = "";
+  }
+  if (from === "speech-edit" && to.page && to.page !== "speech-edit") {
+    view.voiceDraft = null;
+    view.voiceErr = "";
+    view.apiBusy = "";
+    view.apiModels = [];
+    view.apiModelsTarget = "";
+    view.apiModelsBusy = "";
+    view.apiModelsError = "";
   }
   if (from === "login" && view.busy && to.page && to.page !== "login" && to.page !== "linked") tell("cancel");
   if (to.page && to.page !== from) view = { ...view, busy: false, wrong: "", sure: "", said: "", key: "", as: "" };
@@ -788,8 +920,8 @@ const SAYS = {
     if (start && state.page === "account" && any()) return move({ page: "account", look: state.use });
     if (start) return move(state.first ? { page: "hello", setup: true } : { page: any() ? "home" : "first", setup: !any() });
     if (view.setup) return draw();
-    if (!any() && !["key", "login", "apis", "api-edit"].includes(view.page)) return move({ page: "first", setup: true });
-    if (view.page === "apis" || view.page === "api-edit") return draw();
+    if (!any() && !["key", "login", "apis", "api-edit", "speech-edit"].includes(view.page)) return move({ page: "first", setup: true });
+    if (view.page === "apis" || view.page === "api-edit" || view.page === "speech-edit") return draw();
     if (view.page === "account" && !(view.look === "gpt" ? state.acc.plan || state.acc.api : view.look === "aliyun" ? state.acc.aliyun : state.acc.deepseek)) return move({ page: "home" });
     if (view.page === "prefs" && document.activeElement?.tagName === "INPUT") return; // not while somebody types
     draw();
@@ -815,7 +947,10 @@ const SAYS = {
   apis(m) {
     if (m.state) apiState = m.state;
     view.apiBusy = "";
-    if (m.error) view.apiErr = m.error;
+    if (m.error) {
+      if (m.action === "saveVoice") view.voiceErr = m.error;
+      else view.apiErr = m.error;
+    }
     else {
       if (m.action === "save" && m.ok) {
         view.apiDraft = null;
@@ -826,10 +961,23 @@ const SAYS = {
           if (view.from === "first") { view.from = "home"; view.setup = false; }
         }
       }
+      if (m.action === "saveVoice" && m.ok) {
+        view.voiceDraft = null;
+        view.voiceErr = "";
+        if (view.page === "speech-edit") view.page = "apis";
+      }
       if (m.action === "delete" && m.ok) view.apiDelete = "";
-      if (["save", "delete", "use", "default", "voice"].includes(m.action) && m.ok) view.apiErr = "";
-      if (m.action === "voice" && m.ok) view.apiBusy = "";
+      if (["save", "saveVoice", "delete", "use", "default"].includes(m.action) && m.ok) view.apiErr = "";
     }
+    draw();
+  },
+  apiModels(m) {
+    view.apiModelsBusy = "";
+    view.apiModelsTarget = m.target || "";
+    view.apiModels = m.models || [];
+    view.apiModelsError = m.ok ? "" : (m.error || "获取模型失败");
+    const d = m.target === "speech" ? view.voiceDraft : view.apiDraft;
+    if (m.ok && d && view.apiModels.length === 1 && !d.model) d.model = view.apiModels[0];
     draw();
   },
   apiTest(m) {

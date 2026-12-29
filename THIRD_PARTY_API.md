@@ -1,6 +1,6 @@
 # 第三方 API 适配（阿里云百炼 / DashScope）
 
-> **升级说明（API Manager）**：现在设置页提供独立的「API 管理」，可以添加、编辑、删除、测试、设为默认并随时切换任意 OpenAI Responses / Chat Completions 兼容服务；每个 API 的 Key 独立 DPAPI 保存，主视觉模型与语音识别独立配置。本文档下面的手工 `[provider.<name>]` 方法仍然有效，详细界面、Chat 适配、能力探测和安全模型见 [API_MANAGER.md](API_MANAGER.md)。
+> **升级说明（自定义 API Manager）**：当前版本已移除内置百炼产品入口、整套视觉和语音都可以由用户自定义。设置页「API 管理」可添加、编辑、删除、测试、设为默认并切换任意 OpenAI Responses / Chat Completions 服务；语音识别单独填写 Base URL、Key、Model ID 和协议（Audio Transcriptions 或 Chat Audio）；主模型和语音都支持按 `/models` 一键获取可用模型。旧版内置百炼配置升级时自动迁移为普通可删除的用户 API，详见 [API_MANAGER.md](API_MANAGER.md)。下面关于百炼专用适配的手工说明只是旧版历史，不再代表当前产品界面。
 
 这是 Lenfaa/SayHand 原版 v0.2.0（main `b1a8445` 快照）的本地增强版，保留 OpenAI 与 DeepSeek 原有行为，新增：
 

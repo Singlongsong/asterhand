@@ -466,13 +466,18 @@ impl Window {
                         let report = crate::apis::test(&home, &msg).await;
                         return json!({"say": "apiTest", "id": msg["id"].as_str().unwrap_or(""), "draft": msg["draft"].as_bool() == Some(true), "report": crate::apis::health_json(&report)});
                     }
+                    if action == "models" {
+                        let mut answer = crate::apis::fetch_models(&home, &msg).await;
+                        answer["say"] = json!("apiModels");
+                        return answer;
+                    }
                     let id = msg["id"].as_str().unwrap_or("");
                     let done = match action {
                         "save" => crate::apis::save(&home, &msg),
                         "delete" => crate::apis::delete(&home, id),
                         "use" => crate::apis::activate(&home, id),
                         "default" => crate::apis::set_default(&home, id),
-                        "voice" => crate::apis::set_voice(&home, msg["voice"].as_str().unwrap_or("")),
+                        "saveVoice" => crate::apis::save_voice(&home, &msg),
                         _ => Ok(()),
                     };
                     match done {

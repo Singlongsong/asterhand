@@ -121,8 +121,9 @@ fn request(to: &Transcribe) -> (String, Vec<(&str, &str)>) {
         Api::DeepSeek => (at(&to.url, "v1/tools/asr"), vec![]),
         // Qwen3-ASR-Flash is called through OpenAI-compatible Chat Completions with inline audio. `one` builds its JSON body.
         Api::Aliyun => (at(&to.url, "chat/completions"), vec![]),
-        // Speech models are chosen separately and never use the visual-agent-only generic protocols.
-        Api::Responses | Api::Chat => unreachable!("语音转写不支持通用视觉代理协议"),
+        // User-configured OpenAI-compatible Chat audio input.
+        Api::Chat => (at(&to.url, "chat/completions"), vec![]),
+        Api::Responses => unreachable!("语音转写不使用 Responses 文本协议"),
     }
 }
 
@@ -159,6 +160,19 @@ fn aliyun_body(to: &Transcribe, sound: &[i16]) -> Value {
     }
     messages.push(json!({"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio}}]}));
     json!({"model": to.model, "messages": messages, "stream": false, "asr_options": options})
+}
+
+/// Standard OpenAI-compatible Chat Completions audio input: base64 WAV Data URL in a user `input_audio` part.
+/// Provider-specific options are deliberately not sent, so this works for any speech model exposing that wire format.
+fn chat_audio_body(to: &Transcribe, sound: &[i16]) -> Value {
+    let audio = format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav(sound)));
+    let mut messages = vec![];
+    let terms: Vec<&str> = to.keywords.iter().map(|k| k.trim()).filter(|k| !k.is_empty()).collect();
+    if !terms.is_empty() {
+        messages.push(json!({"role": "system", "content": format!("以下是语音中可能出现的专有名词：{}", terms.join("、"))}));
+    }
+    messages.push(json!({"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio}}]}));
+    json!({"model": to.model, "messages": messages, "stream": false})
 }
 
 /// After so many failures in a row, and no success, nobody writes along any more: whatever stands between us and OpenAI does not let it through.
@@ -238,6 +252,8 @@ impl Transcriber {
         let (url, fields) = request(&self.to);
         let (body, content_type) = if self.to.api == Api::Aliyun {
             (bytes::Bytes::from(serde_json::to_vec(&aliyun_body(&self.to, sound))?), "application/json".to_string())
+        } else if self.to.api == Api::Chat {
+            (bytes::Bytes::from(serde_json::to_vec(&chat_audio_body(&self.to, sound))?), "application/json".to_string())
         } else {
             (bytes::Bytes::from(form(&fields, &wav(sound))), format!("multipart/form-data; boundary={BOUNDARY}"))
         };
@@ -259,7 +275,7 @@ impl Transcriber {
         let seconds = sound.len() as f64 / RATE as f64;
         ledger.charge("transcribe", seconds / 3600.0 * self.to.usd_per_hour, json!({"model": self.name(), "seconds": seconds}));
         let parsed: Value = serde_json::from_str(&answer).context("响应没有文字")?;
-        let said = if self.to.api == Api::Aliyun { aliyun_text(&parsed) } else { text(&parsed) };
+        let said = if matches!(self.to.api, Api::Aliyun | Api::Chat) { aliyun_text(&parsed) } else { text(&parsed) };
         said.context("响应中没有文字")
     }
 }
@@ -331,7 +347,7 @@ pub mod tests {
     }
 
     pub fn to(api: Api, url: &str) -> Transcribe {
-        Transcribe { api, model: "m1".into(), url: url.into(), key_env: String::new(), languages: vec!["zh".into(), "en".into()], keywords: vec!["记事本".into()], usd_per_hour: 3.6, streaming_model: String::new(), streaming_delay: "low".into(), streaming_usd_per_hour: 3.6 }
+        Transcribe { api, model: "m1".into(), url: url.into(), key_env: String::new(), languages: vec!["zh".into(), "en".into()], keywords: vec!["记事本".into()], usd_per_hour: 3.6, streaming_model: String::new(), streaming_delay: "low".into(), streaming_usd_per_hour: 3.6, available: true }
     }
 
     struct Desk {

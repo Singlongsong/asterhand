@@ -244,9 +244,8 @@ impl Accounts {
         let gives = |id: &str, name: &str, value: &str, options: Vec<[&str; 2]>| json!({"id": id, "name": name, "value": value, "options": options});
         let use_now = match cfg.provider.api {
             Api::DeepSeek => "deepseek",
-            Api::Aliyun => "aliyun",
             Api::OpenAi => "gpt",
-            Api::Responses | Api::Chat => "custom",
+            Api::Responses | Api::Chat | Api::Aliyun => "custom",
         };
         // what comes of it with the accounts there are
         let mut now = cfg.provider.clone();
@@ -257,7 +256,7 @@ impl Accounts {
         let mut rows = if use_now == "custom" {
             vec![]
         } else {
-            vec![gives("use", "model", use_now, vec![["gpt", "GPT"], ["deepseek", "DeepSeek"], ["aliyun", "aliyun"]])]
+            vec![gives("use", "model", use_now, vec![["gpt", "GPT"], ["deepseek", "DeepSeek"]])]
         };
         if cfg.provider.api == Api::OpenAi {
             rows.push(gives("speed", "speed", if [FAST, "priority"].contains(&cfg.provider.tier.as_str()) { "fast" } else { "normal" }, vec![["normal", "normal"], ["fast", "quick"]]));
@@ -268,7 +267,7 @@ impl Accounts {
             "gpt": account.name(),
             "registered": chatgpt::registered(),
             "voice": voice(&openai, has).map_or("", Who::name),
-            "acc": {"deepseek": has.deepseek, "plan": has.plan, "api": has.api, "aliyun": has.aliyun, "custom": matches!(cfg.provider.api, Api::Responses | Api::Chat) && cfg.key(&cfg.provider.key_env).is_ok()},
+            "acc": {"deepseek": has.deepseek, "plan": has.plan, "api": has.api, "aliyun": false, "custom": matches!(cfg.provider.api, Api::Responses | Api::Chat) && cfg.key(&cfg.provider.key_env).is_ok()},
             "apiModel": if matches!(cfg.provider.api, Api::Responses | Api::Chat) { cfg.provider.model.clone() } else { String::new() },
             "lang": cfg.lang().name(),
             "rows": rows,

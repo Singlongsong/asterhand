@@ -114,6 +114,10 @@ pub const ALIYUN: &str = "aliyun";
 pub const RESPONSES: &str = "responses";
 /// A user-managed OpenAI Chat Completions compatible endpoint.
 pub const CHAT: &str = "chat";
+/// User-managed speech recognition backend materialised in `[transcribe.custom]`.
+pub const CUSTOM_TRANSCRIBE: &str = "custom";
+/// Its own DPAPI slot, separate from every visual API.
+pub const SPEECH_KEY_ENV: &str = "SAYHAND_SPEECH_API_KEY";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Api {
@@ -314,7 +318,7 @@ pub struct Live {
     pub apps: std::sync::Arc<Vec<String>>,
 }
 
-lines!(TranscribeLines { model: String, streaming_model: String, streaming_delay: String, url: String, key_env: String, languages: Vec<String>, keywords: Vec<String>, usd_per_hour: f64, streaming_usd_per_hour: f64 });
+    lines!(TranscribeLines { model: String, protocol: String, streaming_model: String, streaming_delay: String, url: String, key_env: String, languages: Vec<String>, keywords: Vec<String>, usd_per_hour: f64, streaming_usd_per_hour: f64 });
 
 /// Turns speech into text.
 #[derive(Clone, Debug)]
@@ -333,6 +337,8 @@ pub struct Transcribe {
     /// How long it waits for more before it is sure of a word.
     pub streaming_delay: String,
     pub streaming_usd_per_hour: f64,
+    /// False: the user has not configured a speech backend yet. Push-to-talk then stays silent and typed input still works.
+    pub available: bool,
 }
 
 section!(Budget { daily_usd: f64 = 0.0, total_usd: f64 = 0.0 });
@@ -510,6 +516,29 @@ impl Config {
     /// are written down.
     pub fn transcriber(&self) -> Result<Transcribe, String> {
         let name = self.provider.transcribe.trim();
+        if name.eq_ignore_ascii_case(CUSTOM_TRANSCRIBE) {
+            let l = self.transcribe.get(CUSTOM_TRANSCRIBE).cloned().unwrap_or_default();
+            let mut to = Transcribe { api: Api::Chat, model: String::new(), url: String::new(), key_env: SPEECH_KEY_ENV.into(), languages: vec![], keywords: vec![], usd_per_hour: 0.0, streaming_model: String::new(), streaming_delay: "low".into(), streaming_usd_per_hour: 0.0, available: false };
+            let (Some(model), Some(url)) = (l.model.filter(|s| !s.trim().is_empty()), l.url.filter(|s| !s.trim().is_empty())) else {
+                return Ok(to);
+            };
+            to.api = match l.protocol.as_deref().unwrap_or("transcriptions").trim().to_lowercase().as_str() {
+                "transcriptions" | "audio_transcriptions" | "openai_transcriptions" | "openai-audio-transcriptions" => Api::OpenAi,
+                "chat_audio" | "chat-audio" | "chat" | "chat_completions" | "chat-completions" => Api::Chat,
+                other => return Err(format!("[transcribe.custom] protocol = \"{other}\" 不支持，可用：transcriptions 或 chat_audio")),
+            };
+            to.model = model;
+            to.url = url;
+            to.key_env = l.key_env.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| SPEECH_KEY_ENV.into());
+            to.languages = l.languages.unwrap_or_default();
+            to.keywords = l.keywords.unwrap_or_default();
+            to.usd_per_hour = l.usd_per_hour.unwrap_or(0.0);
+            to.streaming_model = l.streaming_model.unwrap_or_default().trim().into();
+            to.streaming_delay = l.streaming_delay.unwrap_or_else(|| "low".into());
+            to.streaming_usd_per_hour = l.streaming_usd_per_hour.unwrap_or(0.0);
+            to.available = true;
+            return Ok(to);
+        }
         let api = Api::voice_named(name).ok_or_else(|| format!("[provider.{}] transcribe = \"{name}\" 不支持，可用：{OPENAI}、{DEEPSEEK}、{ALIYUN}", self.provider.name))?;
         let l = self.transcribe.iter().find(|(n, _)| n.trim().eq_ignore_ascii_case(name)).map(|(_, l)| l.clone()).unwrap_or_default();
         let home = if self.provider.api == api { self.provider.clone() } else { self.named(api.name())? };
@@ -531,6 +560,7 @@ impl Config {
             streaming_model: l.streaming_model.unwrap_or(streaming.into()).trim().into(),
             streaming_delay: l.streaming_delay.unwrap_or("low".into()),
             streaming_usd_per_hour: l.streaming_usd_per_hour.unwrap_or(1.02),
+            available: true,
         })
     }
 
@@ -541,13 +571,16 @@ impl Config {
         if self.hears_all() && b.api != Api::DeepSeek {
             return Err(format!("{section} live = \"{DEEPSEEK}\" 需要 DeepSeek 的模型；OpenAI 可用 \"gpt-live-1.2\"，或设为 \"\" 按住说话"));
         }
-        if let Some(n) = self.transcribe.keys().find(|n| Api::voice_named(n).is_none()) {
+        if let Some(n) = self.transcribe.keys().find(|n| !n.eq_ignore_ascii_case(CUSTOM_TRANSCRIBE) && Api::voice_named(n).is_none()) {
             return Err(format!("[transcribe.{n}] 不支持，可用：{OPENAI}、{DEEPSEEK}、{ALIYUN}"));
         }
-        for (place, url) in [(section.as_str(), &b.url), ("[live]", live.as_ref().map_or(&b.url, |l| &l.url)), ("[transcribe]", &transcriber.url)] {
+        for (place, url) in [(section.as_str(), &b.url), ("[live]", live.as_ref().map_or(&b.url, |l| &l.url))] {
             if !(url.starts_with("https://") || url.starts_with("http://")) {
                 return Err(format!("{place} url 应以 https:// 或 http:// 开头，当前为 \"{url}\""));
             }
+        }
+        if transcriber.available && !(transcriber.url.starts_with("https://") || transcriber.url.starts_with("http://")) {
+            return Err(format!("[transcribe.custom] url 应以 https:// 或 http:// 开头，当前为 \"{}\"", transcriber.url));
         }
         if b.model.trim().is_empty() {
             return Err(format!("{section} model 不能为空"));
@@ -555,10 +588,13 @@ impl Config {
         if b.auth == AuthMode::Chatgpt && (b.api != Api::OpenAi || b.url.trim_end_matches('/') != OPENAI_URL) {
             return Err(format!("{section} auth = \"chatgpt\" 只能用于 {OPENAI}，且 url 必须是 {OPENAI_URL}"));
         }
-        for (place, key) in [(section.as_str(), &b.key_env), ("[live]", live.as_ref().map_or(&b.key_env, |l| &l.key_env)), ("[transcribe]", &transcriber.key_env)] {
+        for (place, key) in [(section.as_str(), &b.key_env), ("[live]", live.as_ref().map_or(&b.key_env, |l| &l.key_env))] {
             if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || key.starts_with("sk") {
                 return Err(format!("{place} key_env 应为环境变量名，例如 \"{}\"，不能是 key 本身", Provider::of(b.api).key_env));
             }
+        }
+        if transcriber.available && (transcriber.key_env.is_empty() || !transcriber.key_env.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || transcriber.key_env.starts_with("sk")) {
+            return Err("[transcribe.custom] key_env 应为独立的环境变量名".into());
         }
         if b.api != Api::OpenAi && !b.tier.is_empty() {
             return Err(format!("{section} tier 只用于 {OPENAI}"));

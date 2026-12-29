@@ -11,13 +11,12 @@ use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Cursor;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const STORE: &str = "apis.toml";
-const VOICES: [&str; 3] = ["aliyun", "openai", "deepseek"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,6 +55,57 @@ impl Protocol {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceProtocol {
+    /// `POST {base}/audio/transcriptions`, multipart/form-data with `file`, `model` and optional hints (Whisper-compatible).
+    Transcriptions,
+    /// `POST {base}/chat/completions`, JSON Chat audio-input content (`input_audio` with base64 WAV Data URL).
+    ChatAudio,
+}
+
+impl Default for VoiceProtocol {
+    fn default() -> Self {
+        Self::Transcriptions
+    }
+}
+
+impl VoiceProtocol {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Transcriptions => "transcriptions",
+            Self::ChatAudio => "chat_audio",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Transcriptions => "OpenAI Audio Transcriptions（/audio/transcriptions）",
+            Self::ChatAudio => "Chat Completions Audio（/chat/completions）",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self> {
+        match s.trim().to_lowercase().as_str() {
+            "transcriptions" | "audio_transcriptions" | "openai_transcriptions" | "openai-audio-transcriptions" => Ok(Self::Transcriptions),
+            "chat_audio" | "chat-audio" | "chat" | "chat_completions" | "chat-completions" => Ok(Self::ChatAudio),
+            _ => bail!("语音协议只能是 Audio Transcriptions 或 Chat Completions Audio"),
+        }
+    }
+}
+
+/// One independent user-configured speech recognition backend. It never shares credentials with visual profiles.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Voice {
+    pub base_url: String,
+    pub model: String,
+    pub protocol: VoiceProtocol,
+    pub key_env: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_test: Option<Health>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {
@@ -65,7 +115,7 @@ pub struct Profile {
     pub base_url: String,
     pub model: String,
     pub key_env: String,
-    /// `"aliyun"` for the preserved built-in Bailian profile. Its runtime uses the dedicated DashScope protocol.
+    /// Only read from stores written by the previous release; migrated to an ordinary editable profile and then removed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub builtin: Option<String>,
     /// Result of the last successful probe request saved for this profile.
@@ -78,9 +128,10 @@ pub struct Profile {
 struct Store {
     /// Starred/default profile.
     default: String,
-    /// Voice recognition service, independent of the selected visual model: aliyun | openai | deepseek.
-    voice: String,
     profiles: BTreeMap<String, Profile>,
+    /// Independent visual-agnostic speech recognition backend. Unknown legacy `voice = "..."` keys are ignored on read.
+    #[serde(default)]
+    speech: Voice,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -141,13 +192,9 @@ fn raw_str(table: &toml::Value, key: &str) -> Option<String> {
 }
 
 fn runtime_api(p: &Profile) -> Api {
-    if p.builtin.as_deref() == Some("aliyun") {
-        Api::Aliyun
-    } else {
-        match p.protocol {
-            Protocol::Responses => Api::Responses,
-            Protocol::Chat => Api::Chat,
-        }
+    match p.protocol {
+        Protocol::Responses => Api::Responses,
+        Protocol::Chat => Api::Chat,
     }
 }
 
@@ -206,28 +253,11 @@ fn bootstrap(home: &Path) -> Store {
                 _ => generated_key_env(id),
             });
             let builtin = matches!(api_name.to_lowercase().as_str(), "aliyun" | "dashscope" | "bailian").then(|| "aliyun".to_string());
-            let name = if builtin.is_some() { "阿里云百炼".to_string() } else { id.clone() };
+            // No built-in provider is created any more. An existing Bailian connection from the previous release is
+            // adopted once as an ordinary, editable, deletable user profile (and its key is copied to the independent speech slot).
+            let name = if builtin.is_some() { "已迁移的 API".to_string() } else { id.clone() };
             store.profiles.insert(id.clone(), Profile { id: id.clone(), name, protocol, base_url: url.trim_end_matches('/').into(), model, key_env, builtin, last_test: None });
         }
-    }
-    // The previous version always had Bailian available through defaults, even if settings.toml never spelled it out.
-    if !store.profiles.contains_key("aliyun") {
-        store.profiles.insert("aliyun".into(), Profile {
-            id: "aliyun".into(),
-            name: "阿里云百炼".into(),
-            protocol: Protocol::Responses,
-            base_url: config::ALIYUN_URL.into(),
-            model: "qwen3.8-flash".into(),
-            key_env: "DASHSCOPE_API_KEY".into(),
-            builtin: Some("aliyun".into()),
-            last_test: None,
-        });
-    }
-    if let Some(sec) = doc.get("provider").and_then(|p| p.get(&active)) {
-        let v = raw_str(sec, "transcribe").unwrap_or_else(|| if active == "deepseek" { "deepseek".into() } else { "openai".into() });
-        store.voice = if VOICES.contains(&v.to_lowercase().as_str()) { v.to_lowercase() } else { "aliyun".into() };
-    } else {
-        store.voice = "aliyun".into();
     }
     if store.profiles.contains_key(&active) {
         store.default = active;
@@ -235,14 +265,53 @@ fn bootstrap(home: &Path) -> Store {
     store
 }
 
+/// The previous release shipped a built-in Bailian profile and voice backend. Turn it into ordinary user data:
+/// generic Responses profile with no special runtime, and an independent generic Chat-Audio voice entry whose key is
+/// copied from the old DPAPI slot once. After this runs `builtin` is gone from apis.toml and the product has no built-ins.
+fn migrate_legacy(home: &Path, store: &mut Store) -> Result<bool> {
+    let legacy: Vec<Profile> = store.profiles.values().filter(|p| p.builtin.is_some()).cloned().collect();
+    if legacy.is_empty() {
+        return Ok(false);
+    }
+    for old in &legacy {
+        if store.speech.base_url.is_empty() {
+            if let Some(safe) = Safe::usual() {
+                if let Some(raw) = safe.get(&old.key_env) {
+                    if safe.put(config::SPEECH_KEY_ENV, &raw).is_ok() {
+                        store.speech = Voice { base_url: old.base_url.clone(), model: "qwen3-asr-flash".into(), protocol: VoiceProtocol::ChatAudio, key_env: config::SPEECH_KEY_ENV.into(), last_test: None };
+                    }
+                }
+            }
+        }
+        if let Some(p) = store.profiles.get_mut(&old.id) {
+            p.builtin = None;
+            if p.name == "阿里云百炼" || p.name == "已迁移的 API" {
+                p.name = "已迁移的 API".into();
+            }
+            p.protocol = Protocol::Responses;
+        }
+    }
+    let profiles: Vec<Profile> = store.profiles.values().cloned().collect();
+    for p in &profiles {
+        write_provider(home, store, p)?;
+    }
+    if !store.speech.base_url.is_empty() && !store.speech.model.is_empty() {
+        write_speech(home, &store.speech)?;
+    }
+    Ok(true)
+}
+
 fn load(home: &Path) -> Result<Store> {
     if let Some(mut store) = read_store(home)? {
-        if store.voice.is_empty() || !VOICES.contains(&store.voice.as_str()) {
-            store.voice = "aliyun".into();
+        if migrate_legacy(home, &mut store)? {
+            write_store(home, &store)?;
         }
         Ok(store)
     } else {
-        let store = bootstrap(home);
+        let mut store = bootstrap(home);
+        if migrate_legacy(home, &mut store)? {
+            // settings and apis.toml are both rewritten by the migration
+        }
         write_store(home, &store)?;
         Ok(store)
     }
@@ -257,10 +326,8 @@ fn profile_view(home: &Path, store: &Store, active: &str, p: &Profile) -> Json {
         "baseUrl": p.base_url,
         "model": p.model,
         "hasKey": has_key(home, p),
-        "builtin": p.builtin.is_some(),
-        "builtinKind": p.builtin,
         "isDefault": store.default == p.id,
-        "isActive": active == p.id && matches!(runtime_api(p), Api::Responses | Api::Chat | Api::Aliyun),
+        "isActive": active == p.id,
         "lastTest": p.last_test,
         "endpoint": match runtime_api(p) { Api::Chat => config::at(&p.base_url, "chat/completions"), _ => config::at(&p.base_url, "responses") },
     })
@@ -272,17 +339,18 @@ pub fn state(home: &Path) -> Json {
         Ok(store) => {
             let active = active_id(home);
             let profiles: Vec<Json> = store.profiles.values().map(|p| profile_view(home, &store, &active, p)).collect();
-            let voices: Vec<Json> = VOICES.iter().map(|v| {
-                let (name, key_env) = match *v {
-                    "aliyun" => ("阿里云百炼 · qwen3-asr-flash", "DASHSCOPE_API_KEY"),
-                    "openai" => ("OpenAI · gpt-transcribe", "OPENAI_API_KEY"),
-                    _ => ("DeepSeek · asr", "DEEPSEEK_API_KEY"),
-                };
-                json!({"id": v, "name": name, "available": Key::load(key_env, &env_file(home)).is_ok()})
-            }).collect();
-            json!({"profiles": profiles, "default": store.default, "active": active, "voice": store.voice, "voices": voices})
+            let configured = !store.speech.base_url.is_empty() && !store.speech.model.is_empty();
+            let key_env = if store.speech.key_env.is_empty() { config::SPEECH_KEY_ENV } else { &store.speech.key_env };
+            json!({
+                "profiles": profiles, "default": store.default, "active": active,
+                "speech": {
+                    "configured": configured, "baseUrl": store.speech.base_url, "model": store.speech.model,
+                    "protocol": store.speech.protocol.as_str(), "protocolLabel": store.speech.protocol.label(),
+                    "hasKey": configured && Key::load(key_env, &env_file(home)).is_ok(), "lastTest": store.speech.last_test,
+                }
+            })
         }
-        Err(e) => json!({"profiles": [], "default": "", "active": active_id(home), "voice": "aliyun", "voices": [], "error": format!("{e:#}")}),
+        Err(e) => json!({"profiles": [], "default": "", "active": active_id(home), "speech": {"configured": false, "hasKey": false}, "error": format!("{e:#}")}),
     }
 }
 
@@ -312,7 +380,7 @@ fn clean_url(s: &str, protocol: Protocol) -> Result<String> {
         }
     }
     // Friendly with users who paste the full endpoint instead of its base.
-    for suffix in ["/chat/completions", "/responses"] {
+    for suffix in ["/chat/completions", "/responses", "/audio/transcriptions", "/models"] {
         if s.to_lowercase().ends_with(suffix) {
             s.truncate(s.len() - suffix.len());
             break;
@@ -339,11 +407,10 @@ fn parts_of(m: &Json) -> Result<(String, String, String, String, Protocol)> {
     Ok((s("name"), s("baseUrl"), s("model"), m["id"].as_str().unwrap_or("").trim().to_string(), protocol))
 }
 
-fn write_provider(home: &Path, store: &Store, p: &Profile) -> Result<()> {
+fn write_provider(home: &Path, _store: &Store, p: &Profile) -> Result<()> {
     let path = home.join("settings.toml");
     let mut text = read_text(&path)?;
     let q = |s: &str| serde_json::to_string(s).expect("string");
-    let voice = if VOICES.contains(&store.voice.as_str()) { store.voice.as_str() } else { "aliyun" };
     let lines: [(&str, String); 7] = [
         ("api", q(runtime_api(p).name())),
         ("auth", q("api_key")),
@@ -351,11 +418,25 @@ fn write_provider(home: &Path, store: &Store, p: &Profile) -> Result<()> {
         ("url", q(&p.base_url)),
         ("key_env", q(&p.key_env)),
         ("live", q("")),
-        ("transcribe", q(voice)),
+        ("transcribe", q(config::CUSTOM_TRANSCRIBE)),
     ];
     let section = format!("provider.{}", p.id);
     for (k, v) in lines {
         text = with_line(&text, &section, k, &v).map_err(anyhow::Error::msg)?;
+    }
+    crate::prompts::write_text(&path, &text)?;
+    Ok(())
+}
+
+/// Materialise the independent speech backend in settings.toml. The visual provider only names `transcribe = "custom"`.
+fn write_speech(home: &Path, v: &Voice) -> Result<()> {
+    let path = home.join("settings.toml");
+    let mut text = read_text(&path)?;
+    let q = |s: &str| serde_json::to_string(s).expect("string");
+    let key_env = if v.key_env.is_empty() { config::SPEECH_KEY_ENV } else { v.key_env.as_str() };
+    let lines = [("protocol", q(v.protocol.as_str())), ("model", q(&v.model)), ("url", q(&v.base_url)), ("key_env", q(key_env)), ("streaming_model", q(""))];
+    for (k, val) in lines {
+        text = with_line(&text, "transcribe.custom", k, &val).map_err(anyhow::Error::msg)?;
     }
     crate::prompts::write_text(&path, &text)?;
     Ok(())
@@ -404,9 +485,6 @@ fn fallback(store: &Store, excluding: &str) -> String {
     if !store.default.is_empty() && store.default != excluding && store.profiles.contains_key(&store.default) {
         return store.default.clone();
     }
-    if store.profiles.contains_key("aliyun") && excluding != "aliyun" {
-        return "aliyun".into();
-    }
     store.profiles.keys().find(|k| k.as_str() != excluding).cloned().unwrap_or_default()
 }
 
@@ -426,14 +504,7 @@ pub fn save(home: &Path, m: &Json) -> Result<()> {
         }
         Profile { id: new_id.clone(), key_env: generated_key_env(&new_id), ..Profile::default() }
     };
-    let final_protocol = if p.builtin.as_deref() == Some("aliyun") {
-        if protocol != Protocol::Responses {
-            bail!("内置阿里云百炼使用百炼兼容协议，不能改成 Chat Completions；可新增一个自定义 API 使用其它协议");
-        }
-        Protocol::Responses
-    } else {
-        protocol
-    };
+    let final_protocol = protocol;
     let base_url = clean_url(&base_url, final_protocol)?;
     let key = m["key"].as_str().unwrap_or("").trim();
     let is_new = existing.is_none();
@@ -441,8 +512,7 @@ pub fn save(home: &Path, m: &Json) -> Result<()> {
         bail!("请填写 API Key");
     }
     if !key.is_empty() {
-        let sane = Key::from(&p.key_env, key)?;
-        let _ = &sane;
+        let _ = Key::from(&p.key_env, key)?;
         Safe::usual().context("找不到 USERPROFILE，无法安全保存 API Key")?.put(&p.key_env, key).map_err(|e| anyhow!("无法保存 API Key：{e:#}"))?;
     } else if !has_key(home, &p) {
         bail!("请填写 API Key");
@@ -468,9 +538,7 @@ pub fn save(home: &Path, m: &Json) -> Result<()> {
 pub fn delete(home: &Path, id: &str) -> Result<()> {
     let mut store = load(home)?;
     let Some(p) = store.profiles.get(id).cloned() else { bail!("找不到要删除的 API 配置") };
-    if p.builtin.is_some() {
-        bail!("内置阿里云百炼配置受保护，不能删除；可以编辑它或添加其它 API");
-    }
+    // Every profile is owned by the user now, including one migrated from the old built-in Bailian entry.
     store.profiles.remove(id);
     if let Some(safe) = Safe::usual() {
         let _ = safe.cut(&p.key_env, &env_file(home));
@@ -521,20 +589,105 @@ pub fn set_default(home: &Path, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Voice recognition stays independent. Update the selected profile and every managed profile without touching other providers.
-pub fn set_voice(home: &Path, voice: &str) -> Result<()> {
-    let voice = voice.trim().to_lowercase();
-    if !VOICES.contains(&voice.as_str()) {
-        bail!("不支持的语音识别服务");
-    }
+/// Save the independent custom speech API. The key goes into its own DPAPI slot, never into visual profiles or apis.toml.
+pub fn save_voice(home: &Path, m: &Json) -> Result<()> {
     let mut store = load(home)?;
-    store.voice = voice.clone();
-    let profiles: Vec<Profile> = store.profiles.values().cloned().collect();
-    for p in &profiles {
-        write_provider(home, &store, p)?;
+    let base_url = clean_url(m["baseUrl"].as_str().unwrap_or(""), Protocol::Chat)?;
+    let model = clean_model(m["model"].as_str().unwrap_or(""))?;
+    let protocol = VoiceProtocol::parse(m["protocol"].as_str().unwrap_or("transcriptions"))?;
+    let key = m["key"].as_str().unwrap_or("").trim();
+    let key_env = config::SPEECH_KEY_ENV;
+    if !key.is_empty() {
+        let _ = Key::from(key_env, key)?;
+        Safe::usual().context("找不到 USERPROFILE，无法安全保存语音 API Key")?.put(key_env, key).map_err(|e| anyhow!("无法保存语音 API Key：{e:#}"))?;
+    } else if Key::load(key_env, &env_file(home)).is_err() {
+        bail!("请填写语音识别的 API Key");
     }
+    store.speech = Voice { base_url, model, protocol, key_env: key_env.into(), last_test: None };
+    write_speech(home, &store.speech)?;
     write_store(home, &store)?;
     Ok(())
+}
+
+fn model_ids(raw: &Json) -> Vec<String> {
+    let list = raw.as_array().or_else(|| raw["data"].as_array()).or_else(|| raw["models"].as_array());
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for item in list.into_iter().flatten() {
+        let id = match item {
+            Json::String(s) => Some(s.trim()),
+            _ => item["id"].as_str().or_else(|| item["name"].as_str()).or_else(|| item["model"].as_str()).map(str::trim),
+        };
+        if let Some(id) = id.filter(|s| !s.is_empty()) {
+            if seen.insert(id.to_string()) {
+                out.push(id.to_string());
+            }
+        }
+    }
+    out.sort_by_key(|s| s.to_lowercase());
+    out
+}
+
+/// One-click `GET {Base URL}/models` for either a visual draft or the independent speech draft.
+/// Uses the typed key when present, otherwise the saved DPAPI slot of that exact profile/speech backend.
+pub async fn fetch_models(home: &Path, m: &Json) -> Json {
+    let target = m["target"].as_str().unwrap_or("visual");
+    let fail = |e: String| json!({"target": target, "ok": false, "models": [], "error": e});
+    let Ok(base) = clean_url(m["baseUrl"].as_str().unwrap_or(""), Protocol::Chat) else {
+        return fail("请先填写合法的 API Base URL（https，或本机回环地址 http）".into());
+    };
+    let id = m["id"].as_str().unwrap_or("");
+    let typed = m["key"].as_str().unwrap_or("").trim();
+    let store = match load(home) {
+        Ok(s) => s,
+        Err(e) => return fail(format!("无法读取配置：{e:#}")),
+    };
+    let saved_env = match target {
+        "speech" => config::SPEECH_KEY_ENV.to_string(),
+        _ => store.profiles.get(id).map(|p| p.key_env.clone()).unwrap_or_default(),
+    };
+    let key = if !typed.is_empty() {
+        match Key::from("SAYHAND_MODEL_LIST_KEY", typed) {
+            Ok(k) => Some(k),
+            Err(_) => return fail("API Key 含有空白或非法字符".into()),
+        }
+    } else if !saved_env.is_empty() {
+        Key::load(&saved_env, &env_file(home)).ok()
+    } else {
+        None
+    };
+    let http = match reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(30)).build() {
+        Ok(c) => c,
+        Err(e) => return fail(format!("无法创建网络客户端：{e}")),
+    };
+    let url = config::at(&base, "models");
+    let mut req = http.get(&url).header("Accept", "application/json");
+    if let Some(k) = &key {
+        req = req.header("Authorization", k.bearer());
+    }
+    let scrub = |s: &str| key.as_ref().map_or_else(|| s.to_string(), |k| k.redact(s));
+    let response = match req.send().await {
+        Ok(r) => r,
+        Err(e) => return fail(format!("获取模型列表失败：{}", scrub(&format!("{e}")))),
+    };
+    let status = response.status();
+    let text = match response.text().await {
+        Ok(t) => t,
+        Err(e) => return fail(format!("读取模型列表失败：{}", scrub(&format!("{e}")))),
+    };
+    if !status.is_success() {
+        let detail: String = scrub(&text).chars().take(500).collect();
+        return fail(format!("模型列表接口 HTTP {}：{}", status.as_u16(), detail.trim()));
+    }
+    let raw: Json = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => return fail("模型列表接口返回的不是合法 JSON（需要 OpenAI 兼容的 GET /models）".into()),
+    };
+    let models = model_ids(&raw);
+    if models.is_empty() {
+        return fail("接口已连通，但响应里没有可用模型 ID（支持 data[].id、models[].id/name 或字符串数组）".into());
+    }
+    json!({"target": target, "ok": true, "models": models})
 }
 
 fn probe_tool() -> Json {
@@ -1068,34 +1221,107 @@ mod tests {
         assert_eq!(&raw[..8], b"\x89PNG\r\n\x1a\n");
     }
 
+    #[test]
+    fn model_id_parser_accepts_common_openai_compatible_shapes() {
+        assert_eq!(model_ids(&json!({"data":[{"id":"b-model"},{"id":"a-model"},{"id":"a-model"}]})), ["a-model", "b-model"]);
+        assert_eq!(model_ids(&json!({"models":[{"name":"m-two"},{"id":"m-one"}]})), ["m-one", "m-two"]);
+        assert_eq!(model_ids(&json!(["z", "a", {"model":"mm"}])), ["a", "mm", "z"]);
+        assert!(model_ids(&json!({"error":"nope"})).is_empty());
+    }
+
+    async fn models_endpoint(expected: usize) -> (String, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(vec![]));
+        let log = seen.clone();
+        let server = tokio::spawn(async move {
+            for n in 0..expected {
+                let Ok((mut socket, _)) = listener.accept().await else { break };
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                let end;
+                loop {
+                    let got = socket.read(&mut tmp).await.unwrap_or(0);
+                    if got == 0 { return; }
+                    buf.extend_from_slice(&tmp[..got]);
+                    if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") { end = p + 4; break; }
+                }
+                let head = String::from_utf8_lossy(&buf[..end]).to_lowercase();
+                let first = head.lines().next().unwrap_or("").to_string();
+                log.lock().unwrap().push(format!("{first} | auth={}", head.contains("authorization: bearer sk-models-secret")));
+                let (status, body) = if n == 0 {
+                    ("200 OK", r#"{"object":"list","data":[{"id":"zeta-vision"},{"id":"alpha-chat"},{"id":"alpha-chat"}]}"#)
+                } else {
+                    ("401 Unauthorized", r#"{"error":{"message":"invalid credential sk-models-secret"}}"#)
+                };
+                let reply = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = socket.write_all(reply.as_bytes()).await;
+                let _ = socket.shutdown().await;
+            }
+        });
+        (format!("http://{addr}"), seen, server)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn one_click_models_lists_ids_from_typed_url_and_key_and_redacts_errors() {
+        let (base, seen, server) = models_endpoint(2).await;
+        let home = std::env::temp_dir().join(format!("sayhand-model-list-test-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("settings.toml"), "[model]\nprovider = \"openai\"\n").unwrap();
+        // Also accepts a pasted full /models endpoint and strips it to the base.
+        let request = json!({"target":"visual","baseUrl":format!("{base}/v1/models"),"key":"sk-models-secret"});
+        let ok = fetch_models(&home, &request).await;
+        assert_eq!(ok["ok"], true, "{ok:#}");
+        assert_eq!(ok["models"], json!(["alpha-chat", "zeta-vision"]));
+        let calls = seen.lock().unwrap().clone();
+        assert_eq!(calls[0], "get /v1/models http/1.1 | auth=true");
+        let bad = fetch_models(&home, &request).await;
+        assert_eq!(bad["ok"], false);
+        let error = bad["error"].as_str().unwrap_or("");
+        assert!(error.contains("HTTP 401") && error.contains("[key]") && !error.contains("sk-models-secret"), "{error}");
+        server.abort();
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// Run with an isolated USERPROFILE (and SAYHAND_APIS_TEST_HOME pointing at it), never against the user's real keys.
     #[test]
-    fn manager_crud_keeps_keys_protected_and_profiles_isolated() {
+    fn manager_crud_custom_speech_model_fetch_and_legacy_migration() {
         let Ok(home) = std::env::var("SAYHAND_APIS_TEST_HOME").map(std::path::PathBuf::from) else { return };
         let profile_home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
         assert!(profile_home.starts_with(&home) && home.join("_apis_isolation_test").exists(), "test needs its own temporary profile");
-        let original = "[model]\nprovider = \"aliyun\"\n\n[provider.aliyun]\napi = \"aliyun\"\nauth = \"api_key\"\nmodel = \"qwen3.8-flash\"\neffort = \"none\"\nthink = \"none\"\nurl = \"https://dashscope.aliyuncs.com/compatible-mode/v1\"\nkey_env = \"DASHSCOPE_API_KEY\"\nlive = \"\"\ntranscribe = \"aliyun\"\n";
+        let original = "[model]\nprovider = \"openai\"\n";
         let settings = home.join("settings.toml");
         std::fs::write(&settings, original).unwrap();
         let store_text = || std::fs::read_to_string(home.join("apis.toml")).unwrap();
         let settings_text = || std::fs::read_to_string(&settings).unwrap();
         let s1 = "sk-isolation-secret-one-0123456789";
         let s2 = "relay-two-secret-value-9876543210";
-        let initial = state(&home);
-        assert!(initial["profiles"].as_array().unwrap().iter().any(|p| p["id"] == "aliyun" && p["builtin"] == true && p["protocol"] == "responses"));
+        let sv = "sk-speech-secret-value-abcdef012345";
+
+        // Factory-fresh install: zero built-in providers. Only what the user adds exists.
+        let fresh = state(&home);
+        assert!(fresh["profiles"].as_array().unwrap().is_empty(), "no Bailian or other preset is created");
+        assert_eq!(fresh["speech"]["configured"], false);
+        assert!(!settings_text().contains("[provider.aliyun]"));
+
         save(&home, &json!({"name":"我的中转站","key":s1,"baseUrl":"https://relay-one.example/v1","model":"deepseek-chat","protocol":"chat"})).unwrap();
         let st = load(&home).unwrap();
         let first = st.profiles.values().find(|p| p.name == "我的中转站").unwrap().id.clone();
         let (env1, model1) = (st.profiles[&first].key_env.clone(), st.profiles[&first].model.clone());
         assert_eq!(model1, "deepseek-chat");
-        assert_ne!(env1, "DASHSCOPE_API_KEY");
+        assert!(st.profiles[&first].builtin.is_none());
+        assert_ne!(env1, config::SPEECH_KEY_ENV);
         assert_eq!(Safe::usual().unwrap().get(&env1).as_deref(), Some(s1));
         assert!(!settings_text().contains(s1) && !store_text().contains(s1) && !state(&home).to_string().contains(s1), "plaintext key must not appear in settings, store or page state");
-        assert!(settings_text().contains("api = \"chat\"") && settings_text().contains("url = \"https://relay-one.example/v1\""));
+        assert!(settings_text().contains("api = \"chat\"") && settings_text().contains("url = \"https://relay-one.example/v1\"") && settings_text().contains("transcribe = \"custom\""));
         let page = state(&home);
         let card = page["profiles"].as_array().unwrap().iter().find(|p| p["id"] == first.as_str()).unwrap();
         assert_eq!((card["hasKey"].as_bool(), card["isActive"].as_bool(), card["isDefault"].as_bool()), (Some(true), Some(true), Some(true)));
-        assert!(card.get("key").is_none() && card.get("key_env").is_none());
+        assert!(card.get("key").is_none() && card.get("key_env").is_none() && card.get("builtin").is_none());
+        // No speech API yet: the real Config still loads and reports speech as optional/unavailable, so visual + typed input work.
+        let without_voice = crate::config::Config::load(&settings, None, None).unwrap();
+        assert_eq!(without_voice.provider.api, Api::Chat);
+        assert!(!without_voice.transcriber().unwrap().available);
 
         save(&home, &json!({"name":"第二家 Responses","key":s2,"baseUrl":"https://relay-two.example/openai","model":"vision-plus","protocol":"responses"})).unwrap();
         let st = load(&home).unwrap();
@@ -1107,51 +1333,55 @@ mod tests {
         let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
         assert_eq!(parsed["provider"][&first]["api"].as_str(), Some("chat"));
         assert_eq!(parsed["provider"][&second]["api"].as_str(), Some("responses"));
-        assert_eq!(parsed["provider"][&first]["model"].as_str(), Some("deepseek-chat"));
         assert_eq!(parsed["provider"][&second]["url"].as_str(), Some("https://relay-two.example/openai"));
         let second_before = parsed["provider"][&second].clone();
         let running = crate::config::Config::load(&settings, None, None).unwrap();
         assert_eq!((running.provider.name.as_str(), running.provider.api), (second.as_str(), Api::Responses));
-        assert_eq!((running.provider.model.as_str(), running.provider.url.as_str(), running.provider.transcribe.as_str()), ("vision-plus", "https://relay-two.example/openai", "aliyun"), "generated section loads in the real Config and keeps voice independent");
+        assert_eq!((running.provider.model.as_str(), running.provider.url.as_str()), ("vision-plus", "https://relay-two.example/openai"));
 
+        // Independent custom speech: own URL, model, protocol and DPAPI slot; saving it does not rewrite visual profiles.
+        save_voice(&home, &json!({"baseUrl":"https://speech-one.example/v1/audio/transcriptions","model":"whisper-large-v3","protocol":"transcriptions","key":sv})).unwrap();
+        let sv_env = config::SPEECH_KEY_ENV;
+        assert_eq!(Safe::usual().unwrap().get(sv_env).as_deref(), Some(sv));
+        assert_eq!(Safe::usual().unwrap().get(&env1).as_deref(), Some(s1), "speech key is separate from visual API keys");
+        assert!(!store_text().contains(sv) && !settings_text().contains(sv));
+        let parsed_after_speech: toml::Value = toml::from_str(&settings_text()).unwrap();
+        assert_eq!(parsed_after_speech["provider"][&second], second_before, "saving speech never rewrites the visual provider");
+        assert_eq!(parsed_after_speech["provider"][&second]["transcribe"].as_str(), Some("custom"));
+        let voice = &parsed_after_speech["transcribe"]["custom"];
+        assert_eq!((voice["protocol"].as_str(), voice["model"].as_str(), voice["url"].as_str(), voice["key_env"].as_str()), (Some("transcriptions"), Some("whisper-large-v3"), Some("https://speech-one.example/v1"), Some("SAYHAND_SPEECH_API_KEY")));
+        let cfg = crate::config::Config::load(&settings, None, None).unwrap();
+        let tr = cfg.transcriber().unwrap();
+        assert!(tr.available && tr.api == Api::OpenAi && tr.model == "whisper-large-v3" && tr.url == "https://speech-one.example/v1" && tr.key_env == sv_env, "Whisper-compatible custom backend resolves independently of main model {}", tr.model);
+        let page = state(&home);
+        assert_eq!((page["speech"]["configured"].as_bool(), page["speech"]["hasKey"].as_bool(), page["speech"]["model"].as_str()), (Some(true), Some(true), Some("whisper-large-v3")));
+        assert_eq!(page["speech"]["protocol"].as_str(), Some("transcriptions"));
+
+        // Switch speech protocol/model with blank key: key stays, main model stays.
+        save_voice(&home, &json!({"baseUrl":"https://speech-two.example/v1","model":"qwen3-asr-flash","protocol":"chat_audio","key":""})).unwrap();
+        assert_eq!(Safe::usual().unwrap().get(sv_env).as_deref(), Some(sv));
+        let cfg = crate::config::Config::load(&settings, None, None).unwrap();
+        let tr = cfg.transcriber().unwrap();
+        assert!(tr.available && tr.api == Api::Chat && tr.model == "qwen3-asr-flash" && tr.url == "https://speech-two.example/v1", "Chat audio custom backend resolves independently");
+        assert_eq!(cfg.provider.model, "vision-plus", "changing speech does not change the visual model");
+        let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
+        assert_eq!(parsed["transcribe"]["custom"]["protocol"].as_str(), Some("chat_audio"));
+
+        // Default star and temporary active switch are independent.
         set_default(&home, &first).unwrap();
         let st = load(&home).unwrap();
         assert_eq!((st.default.as_str(), active_id(&home).as_str()), (first.as_str(), first.as_str()));
         activate(&home, &second).unwrap();
         let st = load(&home).unwrap();
         assert_eq!((st.default.as_str(), active_id(&home).as_str()), (first.as_str(), second.as_str()), "temporary switch differs from starred default");
-
-        // Rename/model edit of the first profile with an empty key field: old key stays, second profile byte-for-byte in settings.
         save(&home, &json!({"id":first,"name":"改名后的中转站","key":"","baseUrl":"https://relay-one.example/v1","model":"deepseek-reasoner","protocol":"chat"})).unwrap();
         let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
         assert_eq!(parsed["provider"][&first]["model"].as_str(), Some("deepseek-reasoner"));
         assert_eq!(parsed["provider"][&second], second_before, "editing one API never rewrites another");
         assert_eq!(Safe::usual().unwrap().get(&env1).as_deref(), Some(s1));
         assert_eq!(Safe::usual().unwrap().get(&env2).as_deref(), Some(s2));
-        assert_eq!(active_id(&home), second);
 
-        set_voice(&home, "deepseek").unwrap();
-        let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
-        assert_eq!(parsed["provider"][&first]["transcribe"].as_str(), Some("deepseek"));
-        assert_eq!(parsed["provider"][&second]["transcribe"].as_str(), Some("deepseek"));
-        assert_eq!(parsed["provider"]["aliyun"]["transcribe"].as_str(), Some("deepseek"));
-        assert_eq!(parsed["provider"][&first]["model"].as_str(), Some("deepseek-reasoner"), "voice is independent of the visual model");
-        assert_eq!(state(&home)["voice"], "deepseek");
-        let second_before_delete = parsed["provider"][&second].clone();
-
-        // Deleting the starred but inactive profile removes only its own key and settings section.
-        delete(&home, &first).unwrap();
-        let st = load(&home).unwrap();
-        assert!(!st.profiles.contains_key(&first));
-        assert!(Safe::usual().unwrap().get(&env1).is_none());
-        assert_eq!(Safe::usual().unwrap().get(&env2).as_deref(), Some(s2), "deleting one API never touches another key");
-        let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
-        assert!(parsed["provider"].get(&first).is_none() && parsed["provider"][&second] == second_before_delete);
-        assert_eq!(active_id(&home), second);
-        assert!(st.profiles.contains_key("aliyun"), "the preserved Bailian profile stays");
-        assert!(delete(&home, "aliyun").is_err(), "built-in Bailian cannot be deleted by accident");
-
-        // Restart is just a fresh load from disk: profiles, keys, default and voice are still there.
+        // Capability report survives restart.
         {
             let mut saved = load(&home).unwrap();
             saved.profiles.get_mut(&second).unwrap().last_test = Some(Health { ok: true, tested_at: 123, latency_ms: 456, summary: "全部通过".into(), checks: vec![Check { id: "image".into(), label: "图片输入与截图理解".into(), ok: true, detail: "red".into() }] });
@@ -1159,33 +1389,92 @@ mod tests {
         }
         let restarted = state(&home);
         let card = restarted["profiles"].as_array().unwrap().iter().find(|p| p["id"] == second && p["hasKey"] == true).unwrap();
-        assert_eq!((card["lastTest"]["ok"].as_bool(), card["lastTest"]["latencyMs"].as_u64(), card["lastTest"]["checks"][0]["label"].as_str()), (Some(true), Some(456), Some("图片输入与截图理解")), "capability report survives a restart");
-        let again = load(&home).unwrap();
-        assert_eq!(again.default, "aliyun");
-        assert_eq!(again.voice, "deepseek");
-        assert!(matches!(again.profiles[&second].protocol, Protocol::Responses));
-        assert!(matches!(again.profiles["aliyun"].protocol, Protocol::Responses));
-        let final_running = crate::config::Config::load(&settings, None, None).unwrap();
-        assert_eq!((final_running.provider.name.as_str(), final_running.provider.api), (second.as_str(), Api::Responses));
-        assert_eq!((final_running.provider.model.as_str(), final_running.provider.transcribe.as_str()), ("vision-plus", "deepseek"));
-        assert!(final_running.named("aliyun").is_ok());
+        assert_eq!((card["lastTest"]["ok"].as_bool(), card["lastTest"]["latencyMs"].as_u64(), card["lastTest"]["checks"][0]["label"].as_str()), (Some(true), Some(456), Some("图片输入与截图理解")));
+
+        // Delete starred/inactive profile: only its own key/settings vanish. Delete final visual profile: speech stays fully configured.
+        delete(&home, &first).unwrap();
+        let st = load(&home).unwrap();
+        assert!(!st.profiles.contains_key(&first) && Safe::usual().unwrap().get(&env1).is_none());
+        assert_eq!(Safe::usual().unwrap().get(&env2).as_deref(), Some(s2));
+        assert_eq!(Safe::usual().unwrap().get(sv_env).as_deref(), Some(sv));
+        assert_eq!(active_id(&home), second);
+        let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
+        assert!(parsed["provider"].get(&first).is_none() && parsed["provider"][&second]["model"].as_str() == Some("vision-plus"));
+        delete(&home, &second).unwrap();
+        let st = load(&home).unwrap();
+        assert!(st.profiles.is_empty() && Safe::usual().unwrap().get(&env2).is_none());
+        assert_eq!(Safe::usual().unwrap().get(sv_env).as_deref(), Some(sv), "removing all visual APIs never removes the independent speech key");
+        assert_eq!(active_id(&home), "openai");
+        let speech_only = state(&home);
+        assert_eq!((speech_only["speech"]["configured"].as_bool(), speech_only["speech"]["hasKey"].as_bool()), (Some(true), Some(true)));
+
+        // Upgrade from previous release: built-in Bailian record -> ordinary editable/deletable profile + independent generic speech, builtin marker gone.
+        std::fs::write(&settings, "[model]\nprovider = \"aliyun\"\n\n[provider.aliyun]\napi = \"aliyun\"\nauth = \"api_key\"\nmodel = \"qwen3.8-flash\"\nurl = \"https://dashscope.aliyuncs.com/compatible-mode/v1\"\nkey_env = \"DASHSCOPE_API_KEY\"\ntranscribe = \"aliyun\"\n").unwrap();
+        std::fs::write(home.join("apis.toml"), "default = \"aliyun\"\nvoice = \"aliyun\"\n\n[profiles.aliyun]\nid = \"aliyun\"\nname = \"阿里云百炼\"\nprotocol = \"responses\"\nbase_url = \"https://dashscope.aliyuncs.com/compatible-mode/v1\"\nmodel = \"qwen3.8-flash\"\nkey_env = \"DASHSCOPE_API_KEY\"\nbuiltin = \"aliyun\"\n").unwrap();
+        let old_secret = "sk-old-dashscope-secret-0123456789";
+        Safe::usual().unwrap().put("DASHSCOPE_API_KEY", old_secret).unwrap();
+        let migrated = state(&home);
+        let list = migrated["profiles"].as_array().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0]["id"].as_str(), list[0]["name"].as_str(), list[0]["isActive"].as_bool()), (Some("aliyun"), Some("已迁移的 API"), Some(true)));
+        assert!(list[0].get("builtin").is_none());
+        let st = load(&home).unwrap();
+        assert!(st.profiles["aliyun"].builtin.is_none() && matches!(runtime_api(&st.profiles["aliyun"]), Api::Responses));
+        assert!(!store_text().contains("builtin") && !store_text().contains("阿里云百炼"));
+        let parsed: toml::Value = toml::from_str(&settings_text()).unwrap();
+        assert_eq!((parsed["provider"]["aliyun"]["api"].as_str(), parsed["provider"]["aliyun"]["transcribe"].as_str()), (Some("responses"), Some("custom")));
+        assert_eq!((parsed["transcribe"]["custom"]["protocol"].as_str(), parsed["transcribe"]["custom"]["model"].as_str()), (Some("chat_audio"), Some("qwen3-asr-flash")));
+        assert_eq!(Safe::usual().unwrap().get(sv_env).as_deref(), Some(old_secret), "legacy voice key copied into the independent speech slot");
+        let cfg = crate::config::Config::load(&settings, None, None).unwrap();
+        assert_eq!((cfg.provider.api, cfg.provider.model.as_str()), (Api::Responses, "qwen3.8-flash"));
+        let tr = cfg.transcriber().unwrap();
+        assert!(tr.available && tr.api == Api::Chat && tr.model == "qwen3-asr-flash");
+        delete(&home, "aliyun").unwrap();
+        assert!(load(&home).unwrap().profiles.is_empty() && Safe::usual().unwrap().get(sv_env).as_deref() == Some(old_secret), "migrated profile is a normal deletable user API; speech survives");
     }
 
-    /// Opt-in live probe against the already configured Bailian profile. Normal test runs skip this.
+    /// Opt-in read-only live probe against the deployed generic Responses profile. Normal test runs skip this.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn real_configured_bailian_probe() {
-        if std::env::var("SAYHAND_REAL_PROBE").as_deref() != Ok("aliyun") {
+        if std::env::var("SAYHAND_REAL_PROBE").as_deref() != Ok("responses") {
             return;
         }
-        // Read-only against the real encrypted key. `SAYHAND_REAL_CONFIG` points to the deployed settings using that key.
         let user_home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
         let config_path = std::path::PathBuf::from(std::env::var("SAYHAND_REAL_CONFIG").expect("path to deployed settings.toml"));
-        let cfg = crate::config::Config::load(&config_path, None, None).expect("deployed Bailian configuration");
-        assert_eq!(cfg.provider.api, Api::Aliyun);
-        let p = Profile { id: "aliyun".into(), name: "阿里云百炼".into(), protocol: Protocol::Responses, base_url: cfg.provider.url.clone(), model: cfg.provider.model.clone(), key_env: cfg.provider.key_env.clone(), builtin: Some("aliyun".into()), last_test: None };
-        let key = Key::load(&p.key_env, &user_home.join(".sayhand").join(".env")).expect("configured Bailian key");
+        let cfg = crate::config::Config::load(&config_path, None, None).expect("deployed configuration");
+        let p = Profile { id: "live".into(), name: "live".into(), protocol: match cfg.provider.api { Api::Chat => Protocol::Chat, _ => Protocol::Responses }, base_url: cfg.provider.url.clone(), model: cfg.provider.model.clone(), key_env: cfg.provider.key_env.clone(), builtin: None, last_test: None };
+        let key = Key::load(&p.key_env, &user_home.join(".sayhand").join(".env")).expect("configured API key");
         let h = run_probe(&p, &key).await;
-        eprintln!("LIVE BAILIAN PROBE: {}", serde_json::to_string_pretty(&health_json(&h)).unwrap());
-        assert!(h.ok, "live Bailian capability probe must pass: {:#?}", h);
+        eprintln!("LIVE API PROBE: {}", serde_json::to_string_pretty(&health_json(&h)).unwrap());
+        assert!(h.ok, "live capability probe must pass: {:#?}", h);
+    }
+
+    /// Opt-in live verification of the generic custom speech backend with a genuine 16 kHz PCM WAV generated offline.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn real_configured_custom_speech() {
+        if std::env::var("SAYHAND_REAL_SPEECH").as_deref() != Ok("chat_audio") {
+            return;
+        }
+        let user_home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
+        let config_path = std::path::PathBuf::from(std::env::var("SAYHAND_REAL_CONFIG").expect("path to deployed settings.toml"));
+        let cfg = crate::config::Config::load(&config_path, None, None).expect("deployed configuration");
+        let to = cfg.transcriber().expect("custom speech config");
+        assert!(to.available && to.api == Api::Chat && to.url != "http://example.invalid/", "custom ChatAudio backend must be configured from its own section");
+        let key = Key::load(&to.key_env, &user_home.join(".sayhand").join(".env")).expect("independent speech key");
+        let wav = std::fs::read(std::env::var("SAYHAND_REAL_SPEECH_WAV").unwrap()).unwrap();
+        let at = wav.windows(4).position(|w| w == b"data").expect("WAV data chunk") + 8;
+        let sound: Vec<i16> = wav[at..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let dir = std::env::temp_dir().join(format!("sayhand-live-speech-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = crate::log::Log::open(&dir, false).unwrap();
+        let ledger = crate::ledger::Ledger::open(&dir.join("costs.jsonl"), crate::config::Budget::default(), crate::config::Price::default()).unwrap();
+        let transcriber = crate::transcriber::Transcriber::new(to.clone(), key).unwrap();
+        let result = transcriber.write_down(&sound, &ledger, &log).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        let text = result.expect("live custom speech transcription should succeed");
+        eprintln!("LIVE CUSTOM SPEECH: api={} model={} url={} text={:?}", to.api.name(), to.model, to.url, text);
+        assert!(!text.trim().is_empty(), "speech service returned no text");
+        let lower = text.to_lowercase();
+        assert!(lower.contains("notepad") || lower.contains("hello") || lower.contains("open"), "recognised words should resemble the synthesized request: {text:?}");
     }
 }
