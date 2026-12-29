@@ -429,6 +429,7 @@ async fn run(mut cfg: config::Config, prompts: prompts::Prompts, mut args: Args,
         let rest = Duration::from_secs_f64(cfg.mouse.rest_s);
         if let Some(a) = &face {
             a.ball.pointer(cfg.mouse.size, rest);
+            a.ball.auto_hide(cfg.screen.auto_hide_fullscreen);
             overlay::Tip::new(a.ball.clone(), rest)
         } else {
             overlay::Overlay::start(stop.clone(), cfg.mouse.size, rest).map(|o| overlay::Tip::new(o, rest)).unwrap_or_else(|e| {

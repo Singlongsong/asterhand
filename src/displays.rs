@@ -3,10 +3,10 @@
 use std::sync::{Arc, Mutex, RwLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect, IsIconic};
+use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible};
 use windows::core::BOOL;
 
 /// One display, in physical pixels of the virtual desktop. The primary one starts at (0, 0); others may start at negative values.
@@ -82,6 +82,49 @@ pub fn front(displays: &[Display]) -> (u64, Option<usize>) {
             return (h.0 as u64, None);
         }
         (h.0 as u64, holding(displays, (r.left, r.top, r.right, r.bottom)))
+    }
+}
+
+/// Screen pixels a fullscreen window may fall short of its monitor edge (invisible borders / rounding).
+const FULLSCREEN_TOLERANCE: i32 = 2;
+
+/// Whether a window rectangle covers its whole monitor. Maximized windows leave the taskbar uncovered, so they do not count.
+fn covers_monitor(window: [i32; 4], monitor: [i32; 4]) -> bool {
+    let [l, t, r, b] = window;
+    let [ml, mt, mr, mb] = monitor;
+    let slack = FULLSCREEN_TOLERANCE;
+    l <= ml + slack && t <= mt + slack && r >= mr - slack && b >= mb - slack
+}
+
+/// A foreign foreground window is in fullscreen (borderless, F11, or an exclusive game/video surface).
+/// Our own settings/type windows never count, so using AsterHand while a fullscreen app is behind it still works.
+pub fn foreground_is_fullscreen() -> bool {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.0.is_null() || IsIconic(h).as_bool() || !IsWindowVisible(h).as_bool() {
+            return false;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == std::process::id() {
+            return false;
+        }
+        let mut name = [0u16; 64];
+        let n = GetClassNameW(h, &mut name) as usize;
+        if spans_all(&String::from_utf16_lossy(&name[..n])) {
+            return false;
+        }
+        let mut window = RECT::default();
+        if GetWindowRect(h, &mut window).is_err() {
+            return false;
+        }
+        let monitor = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return false;
+        }
+        let m = info.rcMonitor;
+        covers_monitor([window.left, window.top, window.right, window.bottom], [m.left, m.top, m.right, m.bottom])
     }
 }
 
@@ -266,5 +309,22 @@ mod tests {
     fn real_displays_can_be_listed() {
         let all = list();
         assert!(!all.is_empty() && all[0].primary && (all[0].x, all[0].y) == (0, 0));
+    }
+
+    #[test]
+    fn only_a_window_covering_the_monitor_is_fullscreen() {
+        let monitor = [0, 0, 2560, 1600];
+        assert!(covers_monitor([0, 0, 2560, 1600], monitor), "F11 / borderless fullscreen");
+        assert!(covers_monitor([-8, -8, 2568, 1608], monitor), "fullscreen with invisible borders beyond the edges");
+        assert!(covers_monitor([1, 1, 2559, 1599], monitor), "one-pixel reported rounding is tolerated");
+        // A normal maximized window ends above the taskbar (here 48 px tall): that is not fullscreen.
+        assert!(!covers_monitor([-8, -8, 2568, 1552], monitor));
+        // Windowed and snapped windows do not cover the monitor either.
+        assert!(!covers_monitor([100, 100, 1800, 1200], monitor));
+        assert!(!covers_monitor([0, 0, 1280, 1600], monitor));
+        // A second monitor to the left may have negative coordinates and still be covered exactly.
+        let left = [-1920, -300, 0, 780];
+        assert!(covers_monitor(left, left));
+        assert!(!covers_monitor([0, 0, 2560, 1600], left), "covering another monitor is not enough");
     }
 }

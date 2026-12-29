@@ -867,6 +867,8 @@ enum Cmd {
     Hide(bool),
     /// It comes from here on the desktop, so large: middle and side of its picture.
     From((f32, f32), f32),
+    /// Hide the standby ball while a foreign fullscreen app is in front; keep it visible for active work.
+    AutoHide(bool),
     Quit,
 }
 
@@ -917,6 +919,11 @@ impl Ball {
 
     pub fn pointer(&self, size: u32, rest: Duration) {
         let _ = self.0.send(Cmd::Pointer(size, rest));
+    }
+
+    /// Automatically hide the idle floating ball in a fullscreen foreground app. Active tasks still show it so they can be stopped.
+    pub fn auto_hide(&self, yes: bool) {
+        let _ = self.0.send(Cmd::AutoHide(yes));
     }
 
     /// How to begin, for a moment.
@@ -986,6 +993,10 @@ struct Stage {
     steady: bool,
     /// On its way from a window: since when, from where, how large, and what is drawn meanwhile.
     comes: Option<(Instant, (f32, f32), f32, Picture)>,
+    /// User setting: may the standby ball hide behind a foreign fullscreen foreground app?
+    auto_hide: bool,
+    /// It is hidden right now for that reason (not for the user's own Hide setting).
+    covered: bool,
 }
 
 impl Stage {
@@ -1027,15 +1038,39 @@ impl Stage {
             wobbled: None,
             steady: false,
             comes: None,
+            auto_hide: true,
+            covered: false,
         })
     }
 
     fn serve(mut self, rx: Receiver<Cmd>) {
+        const FULLSCREEN_POLL: Duration = Duration::from_millis(250);
+        let mut check_fullscreen = Instant::now();
         loop {
             let now = Instant::now();
-            let (quick, lively) = (self.hurries(now), self.moves(now));
+            if now >= check_fullscreen {
+                // Only the idle orb/controls hide. When the assistant is actually working (or needs confirmation), it comes
+                // back so its progress and stop/confirm buttons remain available even over a game/video.
+                let covered = self.auto_hide && self.state.idle() && crate::displays::foreground_is_fullscreen();
+                if covered != self.covered {
+                    self.covered = covered;
+                    if covered {
+                        self.glass.hide();
+                    }
+                    // Force a fresh frame on the next visible iteration, including when it was idle before coverage.
+                    self.rests = false;
+                }
+                check_fullscreen = now + FULLSCREEN_POLL;
+            }
+            let until_check = check_fullscreen.saturating_duration_since(Instant::now());
+            let (quick, lively) = if self.covered { (false, false) } else { (self.hurries(now), self.moves(now)) };
             // the last picture of a movement is drawn at once; breathing needs fewer pictures; without anything that moves it only looks now and then whether the mouse is on it
-            let wait = if quick || !self.rests { Duration::ZERO } else if lively { Duration::from_millis(33) } else { self.state.next(now).unwrap_or(Duration::MAX).min(Duration::from_millis(if self.flight.out() || self.glass.takes { 60 } else if self.glass.shown { 80 } else { 250 })) };
+            let wait = if self.covered {
+                until_check
+            } else {
+                let awake = if quick || !self.rests { Duration::ZERO } else if lively { Duration::from_millis(33) } else { self.state.next(now).unwrap_or(Duration::MAX).min(Duration::from_millis(if self.flight.out() || self.glass.takes { 60 } else if self.glass.shown { 80 } else { 250 })) };
+                awake.min(until_check)
+            };
             let mut next = match rx.recv_timeout(wait) {
                 Ok(c) => Some(c),
                 Err(RecvTimeoutError::Timeout) => None,
@@ -1047,6 +1082,11 @@ impl Stage {
                 }
                 self.on(c);
                 next = rx.try_recv().ok();
+            }
+            if self.covered {
+                // Drain a stale click from before hiding; never paint the window while a fullscreen app owns the screen.
+                let _ = PRESSED.take();
+                continue;
             }
             let mut m = MSG::default();
             while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
@@ -1121,6 +1161,13 @@ impl Stage {
                 let flying = FLYING * size as f32 / USUAL;
                 if flying != self.flight.size && let Ok(p) = Pictures::new(self.k, flying) {
                     (self.pictures, self.flight.size, self.flight.plain) = (p, flying, None);
+                }
+            }
+            Cmd::AutoHide(yes) => {
+                self.auto_hide = yes;
+                if !yes && self.covered {
+                    self.covered = false;
+                    self.rests = false;
                 }
             }
             Cmd::Hint(text) => self.state.hint = Some((text, now)),
