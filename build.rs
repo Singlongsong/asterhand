@@ -6,8 +6,8 @@ fn main() {
         return;
     }
     winresource::WindowsResource::new()
-        .set("ProductName", "SayHand")
-        .set("FileDescription", "SayHand")
+        .set("ProductName", "AsterHand")
+        .set("FileDescription", "AsterHand")
         // the numbers are in src/tray.rs
         .set_icon_with_id("assets/icon.ico", "1")
         .set_icon_with_id("assets/icon-off.ico", "2")

@@ -1,0 +1,1 @@
+Verbatim licence file(s) from upstream repository https://github.com/qnighy/yasna.rs, commit 75bf3a81a028d0f7ab6273b784ed7fcbc1233ca8, retrieved 2026-12-29. Included because the published Cargo package omits these files. See tools/third_party.py.

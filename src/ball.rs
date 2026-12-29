@@ -677,7 +677,7 @@ impl Glass {
             // registering twice is harmless
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() });
             let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            let hwnd = CreateWindowExW(ex, class, w!("SayHand"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
+            let hwnd = CreateWindowExW(ex, class, w!("AsterHand"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
             // refused on old versions of Windows; then it would only be a small thing in our screenshots
             let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
             Ok(Self { hwnd, dib: None, shown: false, takes: false })
@@ -756,7 +756,7 @@ impl Flight {
     fn new(size: f32, rest: Duration) -> Result<Self> {
         let now = Instant::now();
         // the window with our marks goes right under the one of this class
-        Ok(Self { glass: Glass::new(w!("sayhand pointer"))?, at: None, off: (now, (0.0, 0.0)), leaving: None, tapped: None, busy: now, stays: false, rest, size, plain: None })
+        Ok(Self { glass: Glass::new(w!("asterhand pointer"))?, at: None, off: (now, (0.0, 0.0)), leaving: None, tapped: None, busy: now, stays: false, rest, size, plain: None })
     }
 
     /// It is not in the ball.
@@ -1000,7 +1000,7 @@ impl Stage {
             wish,
             buttons,
             d2,
-            glass: Glass::new(w!("sayhand ball"))?,
+            glass: Glass::new(w!("asterhand ball"))?,
             flight: Flight::new(FLYING, Duration::from_secs(4))?,
             state,
             screen: [x0, y0, x1 - x0, y1 - y0],
@@ -1652,7 +1652,7 @@ mod tests {
         std::thread::spawn(|| {
             unsafe {
                 use windows::Win32::System::StationsAndDesktops::*;
-                let d = CreateDesktopW(w!("sayhand-ball-look"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+                let d = CreateDesktopW(w!("asterhand-ball-look"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
                 SetThreadDesktop(d).unwrap();
             }
             let live = Face { live: true, open: true, up: true, mic: true, ..Default::default() };
@@ -1762,7 +1762,7 @@ mod tests {
                 f()
             })
         };
-        let line = || unsafe { FindWindowExW(FindWindowW(w!("sayhand line"), None).ok(), None, w!("EDIT"), None) }.ok();
+        let line = || unsafe { FindWindowExW(FindWindowW(w!("asterhand line"), None).ok(), None, w!("EDIT"), None) }.ok();
         let send = |e, m, c: usize| unsafe { PostMessageW(Some(e), m, WPARAM(c), LPARAM(1)) }.unwrap();
         for said in ["打开计算器", "OK, 123", "一", "二", "三"] {
             ball.pressed(Press::Ball);
@@ -1811,7 +1811,7 @@ mod tests {
     fn the_pointer_leaves_the_ball_and_comes_back() {
         std::thread::spawn(|| unsafe {
             use windows::Win32::System::StationsAndDesktops::*;
-            let d = CreateDesktopW(w!("sayhand-ball-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+            let d = CreateDesktopW(w!("asterhand-ball-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
             SetThreadDesktop(d).unwrap();
             let mut f = Flight::new(FLYING, Duration::from_secs(4)).unwrap();
             let pics = Pictures::new(1.0, FLYING).unwrap();

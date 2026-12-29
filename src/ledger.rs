@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn limit_counts_running_and_cancelled_requests() {
-        let p = std::env::temp_dir().join(format!("sayhand-ledger-{}.jsonl", std::process::id()));
+        let p = std::env::temp_dir().join(format!("asterhand-ledger-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&p);
         let one = estimate("gpt-6.1-terra", &Price::default(), "fast", 1);
         let l = Ledger::open(&p, Budget { daily_usd: one * 2.5, total_usd: 0.0 }, Price::default()).unwrap();
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn requests_on_the_plan_cost_nothing_but_are_written_down() {
-        let p = std::env::temp_dir().join(format!("sayhand-ledger-plan-{}.jsonl", std::process::id()));
+        let p = std::env::temp_dir().join(format!("asterhand-ledger-plan-{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&p);
         let l = Ledger::open(&p, Budget { daily_usd: 0.001, total_usd: 0.0 }, Price::default()).unwrap().on_plan(true);
         let (a, b) = (l.hold("gpt-6.1-terra", "fast", 1).unwrap(), l.hold("gpt-6.1-terra", "fast", 1).unwrap());
@@ -297,7 +297,7 @@ mod tests {
 
     #[test]
     fn past_days_are_summed_up_without_changing_the_totals() {
-        let p = std::env::temp_dir().join(format!("sayhand-ledger-days-{}.jsonl", std::process::id()));
+        let p = std::env::temp_dir().join(format!("asterhand-ledger-days-{}.jsonl", std::process::id()));
         let line = |at: &str, usd: f64| format!("{}\n", json!({"at": at, "kind": "model", "usd": usd, "info": {}}));
         let now = format!("{}T00:00:01.000", today());
         let text = [line("2026-01-01T10:00:00.000", 0.5), line("2026-01-01T11:00:00.000", 0.25), line("2026-01-02T10:00:00.000", 1.0), line(&now, 2.0)].concat();

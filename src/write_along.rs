@@ -314,7 +314,7 @@ mod tests {
     }
 
     fn desk(name: &str, url: &str) -> Desk {
-        let dir = std::env::temp_dir().join(format!("sayhand-along-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-along-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ledger = Ledger::open(&dir.join("costs.jsonl"), Budget::default(), Price::default()).unwrap();
         let to = Transcribe { streaming_model: "m-live".into(), ..to(Api::OpenAi, url) };

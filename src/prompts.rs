@@ -364,7 +364,7 @@ mod tests {
     const ALL: Case = Case { screens: true, small: true, parts: false, twice: false, ask_first: true, elevated: false, whole: false, ahead: false, film: false, open_task: false, memory: true, records: true, english: false };
 
     fn folder(name: &str) -> Home {
-        let dir = std::env::temp_dir().join(format!("sayhand-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Home(dir)

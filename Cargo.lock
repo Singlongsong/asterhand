@@ -138,6 +138,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterhand"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "cpal",
+ "fast_image_resize",
+ "futures-util",
+ "image",
+ "jpeg-encoder",
+ "openh264",
+ "opus",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "toml",
+ "webrtc",
+ "webview2-com",
+ "windows 0.101.0",
+ "windows 0.62.2",
+ "windows-numerics 0.101.0",
+ "winresource",
+]
+
+[[package]]
 name = "async-trait"
 version = "0.1.92"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2603,36 +2633,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "sayhand"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "bytes",
- "chrono",
- "cpal",
- "fast_image_resize",
- "futures-util",
- "image",
- "jpeg-encoder",
- "openh264",
- "opus",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tokio-tungstenite",
- "toml",
- "webrtc",
- "webview2-com",
- "windows 0.101.0",
- "windows 0.62.2",
- "windows-numerics 0.101.0",
- "winresource",
 ]
 
 [[package]]

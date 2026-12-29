@@ -1,0 +1,22 @@
+OpenH264 wrapper licence notice
+===============================
+
+Source: official upstream README, https://github.com/ralfbiedert/openh264-rs
+Pinned revision: 763a8ca7b6e0b651d91eea77710e0d0e7741253b
+Retrieved: 2026-12-29
+
+The upstream README states:
+
+  Idiomatic and low-level bindings for OpenH264 (https://github.com/cisco/openh264),
+  converting between these two in Rust.
+
+  ### License
+  - OpenH264 core library is BSD-2 (openh264-sys2/upstream/LICENSE), Cisco.
+  - Wrapper code is BSD-2-Clause (https://opensource.org/licenses/BSD-2-Clause), Ralf Biedert.
+
+The published `openh264 0.9.9` crate used by this build carries the SPDX expression
+`BSD-2-Clause` in Cargo metadata but does not include a separate licence file.
+The BSD-2-Clause licence text supplied by the Cisco OpenH264 upstream package is
+reproduced verbatim elsewhere in this file and is the same licence family the
+upstream wrapper README names. This notice preserves the official statement; it
+does not invent a copyright line or modify either licence.

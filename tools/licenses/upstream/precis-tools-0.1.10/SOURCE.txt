@@ -1,0 +1,1 @@
+Verbatim licence file(s) from upstream repository https://github.com/sancane/precis, commit 3e0ebeeeccbb576d328a57882dde873c2b5d2573, retrieved 2026-12-29. Included because the published Cargo package omits these files. See tools/third_party.py.

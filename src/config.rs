@@ -117,7 +117,7 @@ pub const CHAT: &str = "chat";
 /// User-managed speech recognition backend materialised in `[transcribe.custom]`.
 pub const CUSTOM_TRANSCRIBE: &str = "custom";
 /// Its own DPAPI slot, separate from every visual API.
-pub const SPEECH_KEY_ENV: &str = "SAYHAND_SPEECH_API_KEY";
+pub const SPEECH_KEY_ENV: &str = "ASTERHAND_SPEECH_API_KEY";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Api {
@@ -270,11 +270,11 @@ impl Provider {
             },
             Api::Responses => Self {
                 name: s(RESPONSES), api, auth: AuthMode::ApiKey, model: s("gpt-4.1-mini"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
-                url: s(OPENAI_URL), key_env: s("SAYHAND_RESPONSES_API_KEY"), live: String::new(), transcribe: s(OPENAI), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
+                url: s(OPENAI_URL), key_env: s("ASTERHAND_RESPONSES_API_KEY"), live: String::new(), transcribe: s(OPENAI), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
             },
             Api::Chat => Self {
                 name: s(CHAT), api, auth: AuthMode::ApiKey, model: s("gpt-4o-mini"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
-                url: s(OPENAI_URL), key_env: s("SAYHAND_CHAT_API_KEY"), live: String::new(), transcribe: s(OPENAI), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
+                url: s(OPENAI_URL), key_env: s("ASTERHAND_CHAT_API_KEY"), live: String::new(), transcribe: s(OPENAI), reasoning: s("reasoning_effort"), price: Price::default(), loose: Arc::default(),
             },
         }
     }
@@ -950,11 +950,11 @@ mod tests {
 
     #[test]
     fn mistakes_name_the_file_and_the_line() {
-        let path = std::env::temp_dir().join(format!("sayhand-settings-{}.toml", std::process::id()));
+        let path = std::env::temp_dir().join(format!("asterhand-settings-{}.toml", std::process::id()));
         let wrong = |text: &str| {
             std::fs::write(&path, text).unwrap();
             let e = format!("{:#}", Config::load(&path, None, None).unwrap_err());
-            assert!(e.contains("sayhand-settings-"), "{e}");
+            assert!(e.contains("asterhand-settings-"), "{e}");
             e
         };
         for (text, part) in [

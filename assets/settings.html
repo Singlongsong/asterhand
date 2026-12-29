@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
-<title>SayHand</title>
+<title>AsterHand</title>
 <!-- The inside of the settings window. src/settings_window.rs puts the pictures in and shows it; nothing here is loaded from the network.
      The page keeps no settings: it draws what the program tells it (state) and sends back what was pressed (tell). -->
 <style>
@@ -541,7 +541,7 @@ function apiEditor() {
       apiModelPicker("visual", d, "api"),
       el("label", { class: "api-label", for: "api-protocol" }, "主模型 API 协议"),
       select,
-      el("div", { class: "api-hint" }, "Responses 与 Chat Completions 都会转换为 SayHand 的屏幕操作工具协议，并检查图片、工具调用、SSE、多轮与结构化指令。"),
+      el("div", { class: "api-hint" }, "Responses 与 Chat Completions 都会转换为 AsterHand 的屏幕操作工具协议，并检查图片、工具调用、SSE、多轮与结构化指令。"),
       el("label", { class: "api-label", for: "api-effort" }, "思考强度（识别画面时也一样）"),
       effort,
       el("div", { class: "api-hint" }, d.effort === "none" ? "已关闭：主步骤和首步规划都不额外思考，只依据截图判断并直接返回操作，通常最快、最省 token。" : "当前强度会同时用于主步骤和首步规划。只做屏幕识别与操作时建议选“关闭”。"),
@@ -593,7 +593,7 @@ function apiSpeechEditor() {
 const PAGES = {
   hello: () => [
     space(330),
-    el("h1", { class: "center" }, "SayHand"),
+    el("h1", { class: "center" }, "AsterHand"),
     el("div", { style: "display:grid;place-items:center;margin-top:26px" }, seg(langs())),
     el("div", { class: "end" }, next(w("next"), any() ? "mic" : "first")),
   ],

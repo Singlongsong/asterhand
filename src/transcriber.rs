@@ -363,7 +363,7 @@ pub mod tests {
     }
 
     fn desk(name: &str) -> Desk {
-        let dir = std::env::temp_dir().join(format!("sayhand-transcriber-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-transcriber-{name}-{}", std::process::id()));
         let log = Log::open(&dir, false).unwrap();
         Desk { ledger: Ledger::open(&dir.join("costs.jsonl"), Budget::default(), Price::default()).unwrap(), log, dir }
     }

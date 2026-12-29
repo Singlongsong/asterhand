@@ -30,7 +30,7 @@ fn two_screens() -> Vec<crate::displays::Display> {
 }
 
 fn rig(name: &str) -> Rig {
-    let dir = std::env::temp_dir().join(format!("sayhand-agent-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("asterhand-agent-{name}-{}", std::process::id()));
     let mut cfg = Config::default();
     cfg.provider.live = crate::config::GPT_LIVE.into();
     let log = Log::open(&dir, true).unwrap();

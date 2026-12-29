@@ -3,7 +3,7 @@
 //! Provider settings are just data: display name, OpenAI-compatible base URL, model ID and protocol
 //! (Responses or Chat Completions). The settings sections used by the runtime are generated from this store,
 //! so adding, editing or removing one API never rewrites another one. API keys never live in the store:
-//! each profile gets its own DPAPI-protected slot under `%USERPROFILE%\.sayhand`.
+//! each profile gets its own DPAPI-protected slot under `%USERPROFILE%\.asterhand`.
 use crate::config::{self, Api, with_line};
 use crate::key::{Key, Safe};
 use crate::prompts::read_text;
@@ -239,7 +239,7 @@ fn read_store(home: &Path) -> Result<Option<Store>> {
 
 fn write_store(home: &Path, store: &Store) -> Result<()> {
     std::fs::create_dir_all(home).with_context(|| format!("无法创建 {}", home.display()))?;
-    let text = format!("# SayHand API Manager — provider addresses and model IDs only. API keys are stored encrypted under %USERPROFILE%\\.sayhand.\n{}", toml::to_string_pretty(store)?);
+    let text = format!("# AsterHand API Manager — provider addresses and model IDs only. API keys are stored encrypted under %USERPROFILE%\\.asterhand.\n{}", toml::to_string_pretty(store)?);
     let tmp = home.join("apis.toml.part");
     std::fs::write(&tmp, text).with_context(|| format!("无法写入 {}", tmp.display()))?;
     let path = store_path(home);
@@ -271,7 +271,7 @@ fn generated_id(store: &Store) -> String {
 }
 
 fn generated_key_env(id: &str) -> String {
-    format!("SAYHAND_{}_KEY", id.to_uppercase().replace(['-', '.'], "_"))
+    format!("ASTERHAND_{}_KEY", id.to_uppercase().replace(['-', '.'], "_"))
 }
 
 fn env_file(home: &Path) -> std::path::PathBuf {
@@ -637,7 +637,7 @@ pub fn delete(home: &Path, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Make this profile the model SayHand uses now.
+/// Make this profile the model AsterHand uses now.
 pub fn activate(home: &Path, id: &str) -> Result<()> {
     let mut store = load(home)?;
     if !store.profiles.contains_key(id) {
@@ -670,14 +670,15 @@ pub fn save_voice(home: &Path, m: &Json) -> Result<()> {
     let model = clean_model(m["model"].as_str().unwrap_or(""))?;
     let protocol = VoiceProtocol::parse(m["protocol"].as_str().unwrap_or("transcriptions"))?;
     let key = m["key"].as_str().unwrap_or("").trim();
-    let key_env = config::SPEECH_KEY_ENV;
+    // Existing installations from the SayHand-branded fork keep their already-materialised slot name; new installs use AsterHand.
+    let key_env = if store.speech.key_env.is_empty() { config::SPEECH_KEY_ENV.to_string() } else { store.speech.key_env.clone() };
     if !key.is_empty() {
-        let _ = Key::from(key_env, key)?;
-        Safe::usual().context("找不到 USERPROFILE，无法安全保存语音 API Key")?.put(key_env, key).map_err(|e| anyhow!("无法保存语音 API Key：{e:#}"))?;
-    } else if Key::load(key_env, &env_file(home)).is_err() {
+        let _ = Key::from(&key_env, key)?;
+        Safe::usual().context("找不到 USERPROFILE，无法安全保存语音 API Key")?.put(&key_env, key).map_err(|e| anyhow!("无法保存语音 API Key：{e:#}"))?;
+    } else if Key::load(&key_env, &env_file(home)).is_err() {
         bail!("请填写语音识别的 API Key");
     }
-    store.speech = Voice { base_url, model, protocol, key_env: key_env.into(), last_test: None };
+    store.speech = Voice { base_url, model, protocol, key_env, last_test: None };
     write_speech(home, &store.speech)?;
     write_store(home, &store)?;
     Ok(())
@@ -721,7 +722,7 @@ pub async fn fetch_models(home: &Path, m: &Json) -> Json {
         _ => store.profiles.get(id).map(|p| p.key_env.clone()).unwrap_or_default(),
     };
     let key = if !typed.is_empty() {
-        match Key::from("SAYHAND_MODEL_LIST_KEY", typed) {
+        match Key::from("ASTERHAND_MODEL_LIST_KEY", typed) {
             Ok(k) => Some(k),
             Err(_) => return fail("API Key 含有空白或非法字符".into()),
         }
@@ -767,7 +768,7 @@ pub async fn fetch_models(home: &Path, m: &Json) -> Json {
 fn probe_tool() -> Json {
     json!({
         "type": "function",
-        "name": "sayhand_probe",
+        "name": "asterhand_probe",
         "description": "Report the result of a visual desktop capability probe as structured data.",
         "parameters": {
             "type": "object",
@@ -800,8 +801,8 @@ fn red_png() -> String {
 }
 
 const PROBE_SYSTEM: &str = "You are being tested for a computer-use agent. Use the provided function when asked. Follow the requested argument names, types and values exactly. Do not send a normal text reply.";
-const PROBE_ONE: &str = "The attached 64x64 image is a solid color. Call the function sayhand_probe exactly once. Set color to the image's dominant color. Set ops to one operation: {\"do\":\"click\",\"x\":32,\"y\":32}, the center of the image. Output only the function call.";
-const PROBE_TWO: &str = "The function result is now available in this conversation. Call sayhand_probe exactly once again. Set color to the color string returned by the function result, and set ops to an empty array []. Output only the function call.";
+const PROBE_ONE: &str = "The attached 64x64 image is a solid color. Call the function asterhand_probe exactly once. Set color to the image's dominant color. Set ops to one operation: {\"do\":\"click\",\"x\":32,\"y\":32}, the center of the image. Output only the function call.";
+const PROBE_TWO: &str = "The function result is now available in this conversation. Call asterhand_probe exactly once again. Set color to the color string returned by the function result, and set ops to an empty array []. Output only the function call.";
 
 fn probe_request(p: &Profile, second: Option<(&str, &str)>) -> Json {
     let image = red_png();
@@ -810,14 +811,14 @@ fn probe_request(p: &Profile, second: Option<(&str, &str)>) -> Json {
         None => json!([{"role": "user", "content": first_content}]),
         Some((call_id, args)) => json!([
             {"role": "user", "content": first_content},
-            {"type": "function_call", "id": format!("fc_{call_id}"), "call_id": call_id, "name": "sayhand_probe", "arguments": args},
+            {"type": "function_call", "id": format!("fc_{call_id}"), "call_id": call_id, "name": "asterhand_probe", "arguments": args},
             {"type": "function_call_output", "call_id": call_id, "output": "{\"color\":\"blue\",\"status\":\"ok\"}"},
             {"role": "user", "content": [{"type": "input_text", "text": PROBE_TWO}]}
         ]),
     };
     let mut body = json!({"model": p.model, "stream": true, "reasoning": {"effort": p.effort}, "tool_choice": "required", "instructions": PROBE_SYSTEM, "tools": [probe_tool()], "input": input});
     if runtime_api(p) == Api::Chat {
-        body["sayhand_chat_reasoning"] = json!(p.chat_reasoning.as_str());
+        body["asterhand_chat_reasoning"] = json!(p.chat_reasoning.as_str());
     } else {
         body["store"] = json!(false);
     }
@@ -999,7 +1000,7 @@ async fn run_probe(p: &Profile, key: &Key) -> Health {
         ("image", "图片输入与截图理解", "等待测试"),
         ("tools", "工具 / 函数调用", "等待测试"),
         ("streaming", "流式响应（SSE）", "等待测试"),
-        ("structured", "SayHand 结构化操作指令", "等待测试"),
+        ("structured", "AsterHand 结构化操作指令", "等待测试"),
         ("multiturn", "多轮对话与工具结果回传", "等待测试"),
     ];
     let http = match reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(120)).build() {
@@ -1011,13 +1012,13 @@ async fn run_probe(p: &Profile, key: &Key) -> Health {
         Err(e) => return Health { ok: false, tested_at: now_secs(), latency_ms: started.elapsed().as_millis() as u64, summary: format!("连接测试失败：{e}"), checks: vec![Check { id: "connection".into(), label: "连接与鉴权".into(), ok: false, detail: e }] },
     };
     let mut details: Vec<(&str, bool, String)> = vec![];
-    let call = first.calls.iter().find(|c| c["name"] == "sayhand_probe");
+    let call = first.calls.iter().find(|c| c["name"] == "asterhand_probe");
     let parsed = call.and_then(|c| serde_json::from_str::<Json>(c["arguments"].as_str().unwrap_or("")).ok()).filter(|v| v.is_object());
     let tools_ok = call.is_some() && parsed.is_some();
     let tools_detail = if tools_ok {
-        format!("模型返回了 sayhand_probe 工具调用，参数：{}", call.map(|c| c["arguments"].as_str().unwrap_or("")).unwrap_or("").chars().take(180).collect::<String>())
+        format!("模型返回了 asterhand_probe 工具调用，参数：{}", call.map(|c| c["arguments"].as_str().unwrap_or("")).unwrap_or("").chars().take(180).collect::<String>())
     } else if let Some(c) = first.calls.first() {
-        format!("收到工具调用 {}，但不是要求的 sayhand_probe 或参数不是合法 JSON：{}", c["name"].as_str().unwrap_or("?"), c["arguments"].as_str().unwrap_or("").chars().take(180).collect::<String>())
+        format!("收到工具调用 {}，但不是要求的 asterhand_probe 或参数不是合法 JSON：{}", c["name"].as_str().unwrap_or("?"), c["arguments"].as_str().unwrap_or("").chars().take(180).collect::<String>())
     } else {
         let said: String = first.content.chars().take(160).collect();
         format!("模型没有返回工具调用{}", if said.is_empty() { String::new() } else { format!("，只返回了文字：{said}") })
@@ -1053,7 +1054,7 @@ async fn run_probe(p: &Profile, key: &Key) -> Health {
             let second = probe_once(&http, p, key, probe_request(p, Some((call_id, c["arguments"].as_str().unwrap_or("{}"))))).await;
             match second {
                 Ok(o) => {
-                    if let Some(c2) = o.calls.iter().find(|c| c["name"] == "sayhand_probe") {
+                    if let Some(c2) = o.calls.iter().find(|c| c["name"] == "asterhand_probe") {
                         let args2 = serde_json::from_str::<Json>(c2["arguments"].as_str().unwrap_or("")).ok();
                         let color2 = args2.as_ref().and_then(|a| a["color"].as_str()).unwrap_or("");
                         let ops2 = args2.as_ref().and_then(|a| a["ops"].as_array());
@@ -1081,7 +1082,7 @@ async fn run_probe(p: &Profile, key: &Key) -> Health {
     let summary = if ok {
         format!("兼容：图片理解、工具调用、流式 SSE、结构化操作指令和多轮工具结果回传全部通过（{:.1} 秒）", latency as f64 / 1000.0)
     } else {
-        format!("不兼容或未通过：{}。该模型不能作为 SayHand 主视觉操作模型。", failed.join("、"))
+        format!("不兼容或未通过：{}。该模型不能作为 AsterHand 主视觉操作模型。", failed.join("、"))
     };
     Health { ok, tested_at: now_secs(), latency_ms: latency, summary, checks: labels.iter().map(|(id, label, _)| {
         let (ok, detail) = details.iter().find(|(i, _, _)| i == id).map(|(_, o, d)| (*o, d.clone())).unwrap_or((false, "未测试".into()));
@@ -1215,17 +1216,17 @@ mod tests {
                 let (reqline, headers) = (head.lines().next().unwrap_or("").to_string(), head.to_lowercase());
                 log.lock().unwrap().push((format!("{reqline} | auth={}", headers.contains("authorization: bearer sk-mock-secret")), body));
                 let sse = if protocol == Protocol::Chat {
-                    let v0 = json!({"id":"chatcmpl-mock","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":call_id,"type":"function","function":{"name":"sayhand_probe","arguments":args}}]},"finish_reason":null}]});
+                    let v0 = json!({"id":"chatcmpl-mock","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":call_id,"type":"function","function":{"name":"asterhand_probe","arguments":args}}]},"finish_reason":null}]});
                     let v1 = json!({"id":"chatcmpl-mock","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]});
                     let v2 = json!({"id":"chatcmpl-mock","object":"chat.completion.chunk","choices":[],"usage":{"prompt_tokens":120,"completion_tokens":20,"total_tokens":140}});
                     format!("data: {v0}\n\ndata: {v1}\n\ndata: {v2}\n\ndata: [DONE]\n\n")
                 } else {
                     let events = [
                         json!({"type":"response.created","response":{"id":"resp_mock","status":"in_progress","output":[]}}),
-                        json!({"type":"response.output_item.added","item":{"type":"function_call","id":"fc_mock","call_id":call_id,"name":"sayhand_probe","arguments":""}}),
+                        json!({"type":"response.output_item.added","item":{"type":"function_call","id":"fc_mock","call_id":call_id,"name":"asterhand_probe","arguments":""}}),
                         json!({"type":"response.function_call_arguments.delta","item_id":"fc_mock","delta":args}),
                         json!({"type":"response.function_call_arguments.done","item_id":"fc_mock","arguments":args}),
-                        json!({"type":"response.completed","response":{"id":"resp_mock","status":"completed","output":[{"type":"function_call","id":"fc_mock","call_id":call_id,"name":"sayhand_probe","arguments":args}],"usage":{"input_tokens":120,"output_tokens":20,"total_tokens":140}}}),
+                        json!({"type":"response.completed","response":{"id":"resp_mock","status":"completed","output":[{"type":"function_call","id":"fc_mock","call_id":call_id,"name":"asterhand_probe","arguments":args}],"usage":{"input_tokens":120,"output_tokens":20,"total_tokens":140}}}),
                     ];
                     events.iter().map(|e| format!("event: {}\ndata: {}\n\n", e["type"].as_str().unwrap_or(""), e)).collect::<String>()
                 };
@@ -1256,7 +1257,7 @@ mod tests {
                     let m = got[0].1["messages"].as_array().unwrap();
                     assert!(m.iter().any(|x| x["content"].to_string().contains("data:image/png;base64,")), "screenshot reached Chat gateway");
                     assert_eq!(got[0].1["tool_choice"], "auto");
-                    assert_eq!(got[0].1["tools"][0]["function"]["name"], "sayhand_probe");
+                    assert_eq!(got[0].1["tools"][0]["function"]["name"], "asterhand_probe");
                     assert_eq!(got[0].1["reasoning_effort"], "none", "Chat probe sends thinking-off switch over real HTTP");
                     let m2 = got[1].1["messages"].as_array().unwrap();
                     assert!(m2.iter().any(|x| x["role"] == "assistant" && x["tool_calls"][0]["id"] == "call_mock_1"));
@@ -1266,7 +1267,7 @@ mod tests {
                 Protocol::Responses => {
                     assert!(got[0].0.starts_with("POST /v1/responses "), "{}", got[0].0);
                     assert!(got[0].1["input"].to_string().contains("data:image/png;base64,"), "screenshot reached Responses gateway");
-                    assert_eq!(got[0].1["tools"][0]["name"], "sayhand_probe");
+                    assert_eq!(got[0].1["tools"][0]["name"], "asterhand_probe");
                     assert_eq!(got[0].1["reasoning"]["effort"], "none", "Responses probe sends native reasoning.effort none over real HTTP");
                     let i2 = got[1].1["input"].to_string();
                     assert!(i2.contains("function_call_output") && i2.contains("call_mock_1") && i2.contains("blue"), "tool result item was sent back: {i2}");
@@ -1352,7 +1353,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn one_click_models_lists_ids_from_typed_url_and_key_and_redacts_errors() {
         let (base, seen, server) = models_endpoint(2).await;
-        let home = std::env::temp_dir().join(format!("sayhand-model-list-test-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("asterhand-model-list-test-{}", std::process::id()));
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("settings.toml"), "[model]\nprovider = \"openai\"\n").unwrap();
         // Also accepts a pasted full /models endpoint and strips it to the base.
@@ -1370,10 +1371,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// Run with an isolated USERPROFILE (and SAYHAND_APIS_TEST_HOME pointing at it), never against the user's real keys.
+    /// Run with an isolated USERPROFILE (and ASTERHAND_APIS_TEST_HOME pointing at it), never against the user's real keys.
     #[test]
     fn manager_crud_custom_speech_model_fetch_and_legacy_migration() {
-        let Ok(home) = std::env::var("SAYHAND_APIS_TEST_HOME").map(std::path::PathBuf::from) else { return };
+        let Ok(home) = std::env::var("ASTERHAND_APIS_TEST_HOME").map(std::path::PathBuf::from) else { return };
         let profile_home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
         assert!(profile_home.starts_with(&home) && home.join("_apis_isolation_test").exists(), "test needs its own temporary profile");
         let original = "[model]\nprovider = \"openai\"\n";
@@ -1439,7 +1440,7 @@ mod tests {
         assert_eq!(parsed_after_speech["provider"][&second], second_before, "saving speech never rewrites the visual provider");
         assert_eq!(parsed_after_speech["provider"][&second]["transcribe"].as_str(), Some("custom"));
         let voice = &parsed_after_speech["transcribe"]["custom"];
-        assert_eq!((voice["protocol"].as_str(), voice["model"].as_str(), voice["url"].as_str(), voice["key_env"].as_str()), (Some("transcriptions"), Some("whisper-large-v3"), Some("https://speech-one.example/v1"), Some("SAYHAND_SPEECH_API_KEY")));
+        assert_eq!((voice["protocol"].as_str(), voice["model"].as_str(), voice["url"].as_str(), voice["key_env"].as_str()), (Some("transcriptions"), Some("whisper-large-v3"), Some("https://speech-one.example/v1"), Some("ASTERHAND_SPEECH_API_KEY")));
         let cfg = crate::config::Config::load(&settings, None, None).unwrap();
         let tr = cfg.transcriber().unwrap();
         assert!(tr.available && tr.api == Api::OpenAi && tr.model == "whisper-large-v3" && tr.url == "https://speech-one.example/v1" && tr.key_env == sv_env, "Whisper-compatible custom backend resolves independently of main model {}", tr.model);
@@ -1530,14 +1531,14 @@ mod tests {
     /// Opt-in read-only live probe against the deployed generic Responses profile. Normal test runs skip this.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn real_configured_bailian_probe() {
-        if std::env::var("SAYHAND_REAL_PROBE").as_deref() != Ok("responses") {
+        if std::env::var("ASTERHAND_REAL_PROBE").as_deref() != Ok("responses") {
             return;
         }
         let user_home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
-        let config_path = std::path::PathBuf::from(std::env::var("SAYHAND_REAL_CONFIG").expect("path to deployed settings.toml"));
+        let config_path = std::path::PathBuf::from(std::env::var("ASTERHAND_REAL_CONFIG").expect("path to deployed settings.toml"));
         let cfg = crate::config::Config::load(&config_path, None, None).expect("deployed configuration");
         let p = Profile { id: "live".into(), name: "live".into(), protocol: match cfg.provider.api { Api::Chat => Protocol::Chat, _ => Protocol::Responses }, base_url: cfg.provider.url.clone(), model: cfg.provider.model.clone(), key_env: cfg.provider.key_env.clone(), effort: cfg.provider.effort.clone(), chat_reasoning: ChatReasoning::parse(&cfg.provider.reasoning).unwrap_or_default(), ..Profile::default() };
-        let key = Key::load(&p.key_env, &user_home.join(".sayhand").join(".env")).expect("configured API key");
+        let key = Key::load(&p.key_env, &user_home.join(".asterhand").join(".env")).expect("configured API key");
         let h = run_probe(&p, &key).await;
         eprintln!("LIVE API PROBE: {}", serde_json::to_string_pretty(&health_json(&h)).unwrap());
         assert!(h.ok, "live capability probe must pass: {:#?}", h);
@@ -1546,19 +1547,19 @@ mod tests {
     /// Opt-in live verification of the generic custom speech backend with a genuine 16 kHz PCM WAV generated offline.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn real_configured_custom_speech() {
-        if std::env::var("SAYHAND_REAL_SPEECH").as_deref() != Ok("chat_audio") {
+        if std::env::var("ASTERHAND_REAL_SPEECH").as_deref() != Ok("chat_audio") {
             return;
         }
         let user_home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
-        let config_path = std::path::PathBuf::from(std::env::var("SAYHAND_REAL_CONFIG").expect("path to deployed settings.toml"));
+        let config_path = std::path::PathBuf::from(std::env::var("ASTERHAND_REAL_CONFIG").expect("path to deployed settings.toml"));
         let cfg = crate::config::Config::load(&config_path, None, None).expect("deployed configuration");
         let to = cfg.transcriber().expect("custom speech config");
         assert!(to.available && to.api == Api::Chat && to.url != "http://example.invalid/", "custom ChatAudio backend must be configured from its own section");
-        let key = Key::load(&to.key_env, &user_home.join(".sayhand").join(".env")).expect("independent speech key");
-        let wav = std::fs::read(std::env::var("SAYHAND_REAL_SPEECH_WAV").unwrap()).unwrap();
+        let key = Key::load(&to.key_env, &user_home.join(".asterhand").join(".env")).expect("independent speech key");
+        let wav = std::fs::read(std::env::var("ASTERHAND_REAL_SPEECH_WAV").unwrap()).unwrap();
         let at = wav.windows(4).position(|w| w == b"data").expect("WAV data chunk") + 8;
         let sound: Vec<i16> = wav[at..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
-        let dir = std::env::temp_dir().join(format!("sayhand-live-speech-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-live-speech-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let log = crate::log::Log::open(&dir, false).unwrap();
         let ledger = crate::ledger::Ledger::open(&dir.join("costs.jsonl"), crate::config::Budget::default(), crate::config::Price::default()).unwrap();

@@ -390,7 +390,7 @@ mod tests {
     /// A whole session against a peer on this PC: the screen and the sound arrive, and what Live decides comes back.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_session_that_watches() {
-        let dir = std::env::temp_dir().join(format!("sayhand-listener-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-listener-{}", std::process::id()));
         let (url, mut got, say) = stand_in().await;
         let store = Arc::new(FrameStore::default());
         store.push(flat(2560, 1440, 40));

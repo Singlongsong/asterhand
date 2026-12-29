@@ -1,5 +1,5 @@
 //! For terminals. They do not wait for a program with windows, so this does: it is delivered as sayhand.com beside sayhand.exe, and Windows
-//! looks for .com first when somebody types `sayhand`.
+//! looks for .com first when somebody types `sayhand`. The executable filename stays for upgrade/WebView2 compatibility; visible branding is AsterHand.
 use std::process::{Command, exit};
 
 fn main() {

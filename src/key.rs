@@ -70,9 +70,17 @@ impl Safe {
         self.0.join(format!("{name}.dat"))
     }
 
+    /// Read-only compatibility for people upgrading from the upstream SayHand data folder. New writes always go to `.asterhand`.
+    fn legacy_file(&self, name: &str) -> Option<PathBuf> {
+        (self.0.file_name() == Some(std::ffi::OsStr::new(".asterhand"))).then(|| self.0.with_file_name(".sayhand").join(format!("{name}.dat")))
+    }
+
     /// Empty: the user does not want this key any more, wherever else it is.
     pub fn get(&self, name: &str) -> Option<String> {
-        let sealed = std::fs::read(self.file(name)).ok()?;
+        let sealed = match std::fs::read(self.file(name)) {
+            Ok(bytes) => bytes,
+            Err(_) => std::fs::read(self.legacy_file(name)?).ok()?,
+        };
         String::from_utf8(crate::wincrypt::unseal(&sealed).ok()?).ok()
     }
 
@@ -86,6 +94,9 @@ impl Safe {
     /// Forget it. If it is somewhere else as well, that one does not count either.
     pub fn cut(&self, name: &str, env_file: &Path) -> Result<()> {
         let _ = std::fs::remove_file(self.file(name));
+        if let Some(old) = self.legacy_file(name) {
+            let _ = std::fs::remove_file(old);
+        }
         if Key::load(name, env_file).is_ok() { self.put(name, "") } else { Ok(()) }
     }
 }
@@ -123,10 +134,10 @@ mod tests {
 
     #[test]
     fn a_file_beside_the_settings_is_enough() {
-        let path = std::env::temp_dir().join(format!("sayhand-env-{}", std::process::id()));
-        let name = "SAYHAND_NO_SUCH_KEY";
+        let path = std::env::temp_dir().join(format!("asterhand-env-{}", std::process::id()));
+        let name = "ASTERHAND_NO_SUCH_KEY";
         let e = Key::load(name, &path).err().unwrap().to_string();
-        assert!(e.contains(name) && e.contains("sayhand-env-"), "{e}");
+        assert!(e.contains(name) && e.contains("asterhand-env-"), "{e}");
         std::fs::write(&path, format!("\u{feff}# {name}=no\r\nOTHER=x\r\nexport {name} = \"abc-1\"\r\n")).unwrap();
         assert_eq!(Key::load(name, &path).ok().unwrap().0, "abc-1");
         std::fs::write(&path, format!("{name}=\n")).unwrap();
@@ -136,7 +147,7 @@ mod tests {
 
     #[test]
     fn what_was_entered_is_kept_where_nobody_can_read_it() {
-        let safe = Safe(std::env::temp_dir().join(format!("sayhand-safe-{}", std::process::id())));
+        let safe = Safe(std::env::temp_dir().join(format!("asterhand-safe-{}", std::process::id())));
         assert_eq!(safe.get("K"), None);
         safe.put("K", " sk-entered-here\r\n").unwrap();
         assert_eq!(safe.get("K").as_deref(), Some("sk-entered-here"));

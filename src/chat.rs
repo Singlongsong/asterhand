@@ -1,10 +1,10 @@
 //! Adapters for generic OpenAI Chat Completions compatible providers.
 //!
-//! SayHand's agent speaks the OpenAI Responses API internally: a request has `instructions`, a list of input
+//! AsterHand's agent speaks the OpenAI Responses API internally: a request has `instructions`, a list of input
 //! items and function tools, and a stream of `response.*` events drives the action reader. Some OpenAI compatible
 //! services only offer `/chat/completions`. This module converts the internal request into a Chat Completions
 //! request and turns streamed `chat.completion.chunk` deltas back into the same `response.*` events the rest of
-//! SayHand already understands. Nothing provider-specific is stored here: any compatible base URL and model work.
+//! AsterHand already understands. Nothing provider-specific is stored here: any compatible base URL and model work.
 use anyhow::Result;
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
@@ -33,7 +33,7 @@ fn text_of(content: &Value) -> String {
 }
 
 /// User content in Chat Completions form: a plain string when there is only text, otherwise content parts with
-/// `text` and `image_url`. SayHand's screenshots are Data URIs and go into `image_url.url` unchanged.
+/// `text` and `image_url`. AsterHand's screenshots are Data URIs and go into `image_url.url` unchanged.
 fn chat_content(content: &Value) -> Value {
     let Value::Array(parts) = content else { return json!(text_of(content)) };
     let mut out = vec![];
@@ -143,7 +143,7 @@ pub fn request_body(internal: &Value) -> Value {
     // Reasoning control is protocol- and vendor-specific on Chat Completions. The profile chooses the wire format;
     // `none` is the default and is sent explicitly so a thinking model does not silently keep reasoning on.
     let effort = internal["reasoning"]["effort"].as_str().unwrap_or("none").trim().to_lowercase();
-    let wire = internal["sayhand_chat_reasoning"].as_str().unwrap_or("reasoning_effort");
+    let wire = internal["asterhand_chat_reasoning"].as_str().unwrap_or("reasoning_effort");
     match wire {
         "reasoning_effort" => {
             out.insert("reasoning_effort".into(), json!(effort));
@@ -187,7 +187,7 @@ pub fn request_body(internal: &Value) -> Value {
         if !mapped.is_empty() {
             out.insert("tools".into(), Value::Array(mapped));
             if let Some(choice) = internal["tool_choice"].as_str() {
-                // "required" is not accepted by every Chat Completions compatible service. SayHand's prompts
+                // "required" is not accepted by every Chat Completions compatible service. AsterHand's prompts
                 // demand tool calls; "auto" is accepted by essentially all of them.
                 out.insert("tool_choice".into(), json!(if choice == "required" { "auto" } else { choice }));
             }
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn reasoning_strength_maps_to_each_supported_chat_wire_format() {
-        let internal = |effort: &str, wire: &str| json!({"model": "m", "stream": true, "reasoning": {"effort": effort}, "sayhand_chat_reasoning": wire, "input": "hi"});
+        let internal = |effort: &str, wire: &str| json!({"model": "m", "stream": true, "reasoning": {"effort": effort}, "asterhand_chat_reasoning": wire, "input": "hi"});
         let b = request_body(&internal("none", "reasoning_effort"));
         assert_eq!((b["reasoning_effort"].as_str(), b.get("enable_thinking"), b.get("thinking")), (Some("none"), None, None));
         let b = request_body(&internal("high", "reasoning_effort"));
@@ -573,7 +573,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn streamed_chat_tool_calls_drive_the_sayhand_reader() {
+    async fn streamed_chat_tool_calls_drive_the_asterhand_reader() {
         let s = [
             "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"call_a\",\"type\":\"function\",\"function\":{\"name\":\"act\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\n",
             "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"steps\\\":[{\\\"do\\\":\\\"click\\\",\"}}]},\"finish_reason\":null}]}\n\n",

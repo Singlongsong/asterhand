@@ -10,7 +10,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
-const CLASS: PCWSTR = w!("sayhand tray");
+const CLASS: PCWSTR = w!("asterhand tray");
 /// Messages to our window: from the icon, from a second start, and that the icon has to look different.
 const ICON: u32 = WM_APP + 1;
 const AGAIN: u32 = WM_APP + 2;
@@ -83,7 +83,7 @@ pub fn leave(h: isize) {
 fn data(h: HWND, pale: bool) -> NOTIFYICONDATAW {
     let mut d = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: h, uID: 1, uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP, uCallbackMessage: ICON, ..Default::default() };
     d.hIcon = icon(if pale { PALE } else { COLORED }, unsafe { GetSystemMetrics(SM_CXSMICON) }).unwrap_or_default();
-    for (to, from) in d.szTip.iter_mut().zip("SayHand".encode_utf16()) {
+    for (to, from) in d.szTip.iter_mut().zip("AsterHand".encode_utf16()) {
         *to = from;
     }
     d
@@ -184,7 +184,7 @@ pub fn serve(app: Arc<App>) -> Result<()> {
         let module = GetModuleHandleW(None)?;
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: CLASS, ..Default::default() });
         // no window only for messages: those do not hear that the taskbar is there again
-        let h = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, w!("SayHand"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None).context("无法创建托盘图标")?;
+        let h = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, w!("AsterHand"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None).context("无法创建托盘图标")?;
         TRAY.set(Some(Tray { app: app.clone(), reborn: RegisterWindowMessageW(w!("TaskbarCreated")) }));
         put(h, NIM_ADD, app.paused());
         app.tray_is(h.0 as isize);

@@ -1226,7 +1226,7 @@ async fn it_is_told_once_that_old_pictures_are_about_to_go() {
 /// Whoever chooses DeepSeek needs neither a key nor an address of OpenAI.
 #[test]
 fn deepseek_alone_is_enough() {
-    let dir = std::env::temp_dir().join(format!("sayhand-alone-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("asterhand-alone-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("s.toml"), include_str!("../defaults/settings.toml")).unwrap();
     let c = Config::load(&dir.join("s.toml"), Some("deepseek"), None).unwrap();

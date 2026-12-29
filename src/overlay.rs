@@ -279,11 +279,11 @@ impl Window {
     fn new(base: u32, scale: f32) -> Result<Self> {
         unsafe {
             let module = GetModuleHandleW(None)?;
-            let class = w!("sayhand pointer");
+            let class = w!("asterhand pointer");
             // registering twice is harmless
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, ..Default::default() });
             let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            let hwnd = CreateWindowExW(ex, class, w!("sayhand pointer"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
+            let hwnd = CreateWindowExW(ex, class, w!("asterhand pointer"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
             // without this the pointer would only be a small visible object in our screenshots, so a refusal is no problem
             let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
             let size = base as f32 * scale;
@@ -476,7 +476,7 @@ mod tests {
     #[test]
     fn window_floats_without_getting_in_the_way() {
         std::thread::spawn(|| unsafe {
-            let d = CreateDesktopW(w!("sayhand-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+            let d = CreateDesktopW(w!("asterhand-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
             SetThreadDesktop(d).unwrap();
             let mut w = Window::new(20, 1.0).unwrap();
             w.at = (300, 200);
@@ -546,7 +546,7 @@ mod tests {
         assert!(sides(20.0).0 < 56, "small");
         assert!(p.as_chunks::<4>().0.iter().all(|c| c[..3].iter().all(|&v| v <= c[3])), "premultiplied");
         assert!(draw(size, Some(0.5)).as_chunks::<4>().0.iter().all(|c| c[..3].iter().all(|&v| v <= c[3])));
-        if let Ok(dir) = std::env::var("SAYHAND_PICTURES") {
+        if let Ok(dir) = std::env::var("ASTERHAND_PICTURES") {
             for (n, r) in [("rest", None), ("press", Some(0.15)), ("ripple", Some(0.6))] {
                 let mut c = draw(80.0, r);
                 let side = sides(80.0).0 as u32;

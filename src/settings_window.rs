@@ -32,6 +32,13 @@ use windows62::Win32::Foundation::{E_POINTER, HWND as OldHwnd, RECT as OldRect};
 use windows62::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows62::core::{Interface, PCWSTR as OldPcwstr, PWSTR as OldPwstr};
 
+/// Set at build time by maintainers, e.g. `ASTERHAND_REPOSITORY=https://github.com/you/asterhand cargo build --release`.
+/// Fork-specific privacy information never points at the upstream author's repository.
+const REPOSITORY: &str = match option_env!("ASTERHAND_REPOSITORY") {
+    Some(url) => url,
+    None => "https://github.com/YOUR_GITHUB_USERNAME/asterhand",
+};
+
 /// Inside, in pixels at 100 % scaling and with text of the usual size.
 const SIZE: (f32, f32) = (440.0, 672.0);
 /// Where the ball is on the last page of the first steps: its middle, and how wide its picture is. The same numbers stand in the page.
@@ -93,13 +100,13 @@ pub fn close() {
 }
 
 pub fn complain(what: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(what), w!("SayHand"), MB_OK | MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &HSTRING::from(what), w!("AsterHand"), MB_OK | MB_ICONERROR) };
 }
 
 /// Opens in the browser of the user. The page only names what it wants, it cannot name an address.
 pub fn show(what: &str) {
     let url = match what {
-        "privacy" => t(concat!("https://github.com/Lenfaa/sayhand", "/blob/main/README.zh-CN.md#%E9%9A%90%E7%A7%81"), concat!("https://github.com/Lenfaa/sayhand", "/blob/main/README.md#privacy")),
+        "privacy" => REPOSITORY,
         "key-deepseek" => "https://platform.deepseek.com/api_keys",
         "key-api" => "https://platform.openai.com/api-keys",
         "key-aliyun" => "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
@@ -162,8 +169,8 @@ fn for_an_agent(folder: &std::path::Path) -> String {
     let (guide, settings) = (folder.join(t(prompts::GUIDES[0].0, prompts::GUIDES[1].0)), folder.join(prompts::SETTINGS));
     let (guide, settings) = (guide.display(), settings.display());
     t(
-        format!("请帮我调整 SayHand 的设置。\n先读设置说明：{guide}\n再改设置文件：{settings}\n先问我想要什么效果，只改需要改的行，改完告诉我改了什么。保存后 SayHand 会自己重新读取。"),
-        format!("Please help me adjust the settings of SayHand.\nRead the guide first: {guide}\nThen edit the settings file: {settings}\nAsk me what I want to achieve, change only the lines that need it, and tell me what you changed. SayHand reads the file again by itself once it is saved."),
+        format!("请帮我调整 AsterHand 的设置。\n先读设置说明：{guide}\n再改设置文件：{settings}\n先问我想要什么效果，只改需要改的行，改完告诉我改了什么。保存后 AsterHand 会自己重新读取。"),
+        format!("Please help me adjust the settings of AsterHand.\nRead the guide first: {guide}\nThen edit the settings file: {settings}\nAsk me what I want to achieve, change only the lines that need it, and tell me what you changed. AsterHand reads the file again by itself once it is saved."),
     )
 }
 
@@ -705,7 +712,7 @@ fn frame() -> Result<HWND> {
         let _ = GetCursorPos(&mut p);
         let (on, k) = display(p);
         let module = GetModuleHandleW(None)?;
-        let class = w!("sayhand settings");
+        let class = w!("asterhand settings");
         // registering twice is harmless
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(proc),
@@ -717,7 +724,7 @@ fn frame() -> Result<HWND> {
             ..Default::default()
         });
         let (r, _) = place(on, k, k)?;
-        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("SayHand"), STYLE, r.left, r.top, r.right - r.left, r.bottom - r.top, None, None, Some(module.into()), None)?;
+        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("AsterHand"), STYLE, r.left, r.top, r.right - r.left, r.bottom - r.top, None, None, Some(module.into()), None)?;
         // as white as the page. Windows 10 does not know these, and keeps its own colors
         for (what, color) in [(DWMWA_CAPTION_COLOR, PAGE), (DWMWA_TEXT_COLOR, TITLE), (DWMWA_BORDER_COLOR, 0xEAE7E6)] {
             let _ = DwmSetWindowAttribute(hwnd, what, (&raw const color).cast(), size_of::<u32>() as u32);
@@ -739,7 +746,7 @@ fn serve(app: Arc<App>) -> Result<()> {
 
 fn inside(app: Arc<App>) -> Result<()> {
     if available().is_none() {
-        let sure = unsafe { MessageBoxW(None, t(w!("需要 Microsoft Edge WebView2"), w!("Microsoft Edge WebView2 is required")), w!("SayHand"), MB_OKCANCEL) };
+        let sure = unsafe { MessageBoxW(None, t(w!("需要 Microsoft Edge WebView2"), w!("Microsoft Edge WebView2 is required")), w!("AsterHand"), MB_OKCANCEL) };
         if sure == IDOK {
             show("webview2");
         }
@@ -800,6 +807,8 @@ fn available() -> Option<String> {
 fn page(hwnd: HWND) -> Result<(ICoreWebView2Controller, ICoreWebView2)> {
     let parent = OldHwnd(hwnd.0);
     let folder = std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA?")?;
+    // Keep the upstream WebView2 runtime-cache path for seamless upgrades (and because this directory is an internal
+    // browser implementation detail, not a user-facing brand surface). User preferences/keys live in `.asterhand`.
     let folder = CoTaskMemPWSTR::from(std::path::Path::new(&folder).join("SayHand").join("window").to_string_lossy().as_ref());
     let (tx, rx) = channel();
     CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
@@ -812,8 +821,8 @@ fn page(hwnd: HWND) -> Result<(ICoreWebView2Controller, ICoreWebView2)> {
             Ok(())
         }),
     )
-    .map_err(|e| anyhow!("{e}"))?;
-    let env: ICoreWebView2Environment = rx.recv()??;
+    .map_err(|e| anyhow!("创建 WebView2 环境失败（CreateEnvironment）：{e}"))?;
+    let env: ICoreWebView2Environment = rx.recv().map_err(|e| anyhow!("WebView2 环境回调中断：{e}"))??;
     let (tx, rx) = channel();
     CreateCoreWebView2ControllerCompletedHandler::wait_for_async_operation(
         Box::new(move |done| unsafe {
@@ -829,8 +838,8 @@ fn page(hwnd: HWND) -> Result<(ICoreWebView2Controller, ICoreWebView2)> {
             Ok(())
         }),
     )
-    .map_err(|e| anyhow!("{e}"))?;
-    let controller: ICoreWebView2Controller = rx.recv()??;
+    .map_err(|e| anyhow!("创建 WebView2 控制器失败（CreateController）：{e}"))?;
+    let controller: ICoreWebView2Controller = rx.recv().map_err(|e| anyhow!("WebView2 控制器回调中断：{e}"))??;
     unsafe {
         let web = controller.CoreWebView2()?;
         if let Ok(c) = controller.cast::<ICoreWebView2Controller2>() {

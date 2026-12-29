@@ -1,4 +1,4 @@
-# SayHand settings
+# AsterHand settings
 
 For the user's own AI or agent: read this first, then edit `settings.toml` in the same folder. Every update writes this file anew, so do not edit it.
 
@@ -7,7 +7,7 @@ For the user's own AI or agent: read this first, then edit `settings.toml` in th
 1. Ask the user what they want to achieve. Do not change many things at once.
 2. Change only the line in question and keep all others, with their comments. If a setting is not in the file, add it under its `[...]` section.
 3. A setting that starts with `# ` is not in use. It counts once the `# ` is gone.
-4. SayHand reads the file again by itself once it is saved; if it is working, it finishes first. After a mistake the top of the screen says what is wrong. Correct it and save again.
+4. AsterHand reads the file again by itself once it is saved; if it is working, it finishes first. After a mistake the top of the screen says what is wrong. Correct it and save again.
 5. Tell the user which line you changed, and what it was before.
 
 What not to do:
@@ -35,7 +35,7 @@ If something is broken: "Restore defaults" in the settings window. The files as 
 | Do not record what I did with it | `[memory] keep_days = 0` |
 | Lines are broken when it draws | raise `[mouse] stroke_ms` |
 
-Wishes such as "talk less", "ask me more often" or which browser to use do not belong here. They go under Preferences in the settings window, or the user simply tells SayHand.
+Wishes such as "talk less", "ask me more often" or which browser to use do not belong here. They go under Preferences in the settings window, or the user simply tells AsterHand.
 
 ## All settings
 
@@ -47,7 +47,7 @@ Defaults are in brackets.
 
 ### [memory]
 
-Preferences and history are kept on this PC only, in `%USERPROFILE%\.sayhand`.
+Preferences and history are kept on this PC only, in `%USERPROFILE%\.asterhand`.
 
 - `keep_days` (7): how many days the history is kept. 0 records nothing. Preferences are not affected and never expire.
 
@@ -124,7 +124,7 @@ When it starts to act. "Just talk" means: only when `live` is not empty.
 
 ### [screen]
 
-- `stop_button` (true): show the task and a stop button at the top of the screen. SayHand always shows them when it was opened with a double-click.
+- `stop_button` (true): show the task and a stop button at the top of the screen. AsterHand always shows them when it was opened with a double-click.
 - `jpeg_quality` (85): quality of the screenshots, 1 to 100.
 - `fps` (30): how often the screen is captured on this PC, 1 to 60 times a second.
 - `quiet_ms` (150), `first_change_ms` (350), `max_settle_ms` (1500): waiting for the screen after a step: how long it has to be still, how long to wait for the first change, and at most.

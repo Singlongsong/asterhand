@@ -1,0 +1,1 @@
+Verbatim licence file(s) from upstream repository https://github.com/rusticata/asn1-rs, commit 6c5e39d04263ddd7efe1e8c31d4f79d4dd5af636, retrieved 2026-12-29. Included because the published Cargo package omits these files. See tools/third_party.py.

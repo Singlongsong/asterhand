@@ -283,11 +283,11 @@ impl Sheet {
     fn new() -> Result<Self> {
         unsafe {
             let module = GetModuleHandleW(None)?;
-            let class = w!("sayhand ink");
+            let class = w!("asterhand ink");
             // registering twice is harmless
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, ..Default::default() });
             let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            let hwnd = CreateWindowExW(ex, class, w!("sayhand ink"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
+            let hwnd = CreateWindowExW(ex, class, w!("asterhand ink"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?;
             Ok(Self { hwnd, shown: false })
         }
     }
@@ -311,7 +311,7 @@ impl Sheet {
             UpdateLayeredWindow(self.hwnd, None, Some(&at), Some(&SIZE { cx: w, cy: h }), Some(dib.dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA)?;
             if !self.shown {
                 // just under the second pointer, which stays on top
-                let pointer = FindWindowW(w!("sayhand pointer"), None).ok().filter(|h| !h.is_invalid());
+                let pointer = FindWindowW(w!("asterhand pointer"), None).ok().filter(|h| !h.is_invalid());
                 let after = pointer.unwrap_or(HWND_TOPMOST);
                 let _ = SetWindowPos(self.hwnd, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 self.shown = true;
@@ -523,7 +523,7 @@ mod tests {
             let (draws, size, button) = pill(&bar(text, stop, 1.0), Duration::ZERO, &d);
             assert_eq!((button.is_some(), draws.len()), (stop, if stop { 9 } else { 3 }));
             assert!(size.1 < 36.0 && size.0 < 280.0 && button.is_none_or(|b| b[2] <= size.0 && b[3] <= size.1 && b[2] - b[0] > 50.0), "{size:?} {button:?}");
-            if let Ok(dir) = std::env::var("SAYHAND_PICTURES") {
+            if let Ok(dir) = std::env::var("ASTERHAND_PICTURES") {
                 let (draws, size, _) = pill(&bar(text, stop, 2.0), Duration::from_millis(250), &d);
                 let (w, h) = (size.0 as usize + 40, size.1 as usize + 40);
                 let mut under = vec![200u8; w * h * 4];
@@ -550,7 +550,7 @@ mod tests {
     #[test]
     fn the_bar_stands_at_the_top_lets_clicks_through_and_is_left_out_of_captures() {
         std::thread::spawn(|| unsafe {
-            let desk = CreateDesktopW(w!("sayhand-bar-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+            let desk = CreateDesktopW(w!("asterhand-bar-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
             SetThreadDesktop(desk).unwrap();
             let mut p = Pill::new().unwrap();
             assert_eq!(p.put(Some(&bar("聆听中", false, 1.0)), Duration::ZERO), None);
@@ -579,7 +579,7 @@ mod tests {
     #[test]
     fn the_window_lets_clicks_through_and_is_captured() {
         std::thread::spawn(|| unsafe {
-            let desk = CreateDesktopW(w!("sayhand-ink-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
+            let desk = CreateDesktopW(w!("asterhand-ink-test"), None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None).unwrap();
             SetThreadDesktop(desk).unwrap();
             let mut c = Canvas::new().unwrap();
             let now = Instant::now();

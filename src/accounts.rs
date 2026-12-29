@@ -420,7 +420,7 @@ mod tests {
     use crate::config::Language;
 
     fn after(lines: Lines) -> Config {
-        let folder = std::env::temp_dir().join(format!("sayhand-accounts-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("asterhand-accounts-{}", std::process::id()));
         let a = Accounts(Home(folder.clone()));
         a.0.prepare().unwrap();
         a.write(lines).unwrap();
@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn the_page_gets_everything_it_shows() {
-        let folder = std::env::temp_dir().join(format!("sayhand-page-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("asterhand-page-{}", std::process::id()));
         let a = Accounts(Home(folder.clone()));
         a.0.prepare().unwrap();
         let mics = ["麦克风阵列 (Realtek)", "耳机"].map(String::from);

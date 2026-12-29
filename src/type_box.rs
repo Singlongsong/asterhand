@@ -272,7 +272,7 @@ pub fn open(at: (i32, i32), sizes: Sizes, font: f32, hint: &str, on: impl Fn(Sai
 unsafe fn make((x, y): (i32, i32), sizes: Sizes, font: f32, hint: Vec<u16>, on: Rc<dyn Fn(Said)>) -> Result<HWND> {
     unsafe {
         let module = GetModuleHandleW(None)?;
-        let class = w!("sayhand line");
+        let class = w!("asterhand line");
         BRUSH.set(CreateSolidBrush(COLORREF(0xFFFFFF)));
         // registering twice is harmless
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, hbrBackground: HBRUSH(GetStockObject(WHITE_BRUSH).0), hCursor: LoadCursorW(None, IDC_IBEAM)?, ..Default::default() });
@@ -286,7 +286,7 @@ unsafe fn make((x, y): (i32, i32), sizes: Sizes, font: f32, hint: Vec<u16>, on: 
             m.tmHeight.max(1)
         };
         let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
-        let hwnd = CreateWindowExW(ex, class, w!("SayHand"), WS_POPUP | WS_CLIPCHILDREN, x, y, sizes.short, row, None, None, Some(module.into()), None)?;
+        let hwnd = CreateWindowExW(ex, class, w!("AsterHand"), WS_POPUP | WS_CLIPCHILDREN, x, y, sizes.short, row, None, None, Some(module.into()), None)?;
         // the model never sees what is only for us
         let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
         SetLayeredWindowAttributes(hwnd, COLORREF(0), 0, LWA_ALPHA)?;

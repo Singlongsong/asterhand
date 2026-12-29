@@ -1,16 +1,48 @@
-/target
+# Rust build products and incremental caches
+/target/
+**/*.rs.bk
+*.pdb
 
-# secrets
+# Secrets and credentials (never commit real values)
 .env
+.env.*
+!.env.example
 *.key
 *.pem
+*.pfx
+*.p12
+*.dat
+*.secrets
 
-# working files of a local installation
+# Local runtime state written beside a deployed executable
 /settings.toml
+/apis.toml
+/apis.toml.part
+/apis.lock
 /prompts/
 /logs/
 /backup-*/
+/history/
 *.jsonl
 *.log
 
+# Local tools, test artifacts, packaged binaries and editor/OS noise
+/.venv/
+/venv/
 __pycache__/
+*.pyc
+/.pytest_cache/
+/.idea/
+/.vscode/
+*.swp
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+/dist/
+/release/
+/*.zip
+/*.7z
+/*.rar
+/testdata/
+/bench-out/

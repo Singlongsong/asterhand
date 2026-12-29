@@ -39,7 +39,7 @@ pub async fn post(http: &reqwest::Client, to: &Provider, auth: &HeaderValue, bod
         // Internal requests speak the Responses shape. A generic Chat Completions gateway gets a translated body
         // and its stream is translated back by `chat::ChatStream` where responses are read.
         let mut internal = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
-        internal["sayhand_chat_reasoning"] = json!(to.reasoning);
+        internal["asterhand_chat_reasoning"] = json!(to.reasoning);
         let body = crate::chat::request_body(&internal).to_string();
         return http.post(to.at("chat/completions")).header(AUTHORIZATION, auth.clone()).header(CONTENT_TYPE, "application/json").body(body).send().await;
     }
@@ -452,7 +452,7 @@ pub mod tests {
     #[tokio::test]
     async fn the_usual_address_is_there_when_the_strict_one_is_not() {
         use crate::config::{Api, DEEPSEEK};
-        let dir = std::env::temp_dir().join(format!("sayhand-strict-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-strict-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let provider = |text: &str| {
             std::fs::write(dir.join("s.toml"), text).unwrap();
@@ -486,7 +486,7 @@ pub mod tests {
 
     #[tokio::test]
     async fn our_own_marks_do_not_go_out_on_the_line() {
-        let dir = std::env::temp_dir().join(format!("sayhand-marks-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-marks-{}", std::process::id()));
         let (url, mut got) = stand_in(|_| Some(vec![(0, json!({"type": "response.completed"}))])).await;
         let l = Line::new(&url, Auth::Key(crate::key::Key::fake("test")), Log::open(&dir, true).unwrap());
         let n = connected(&l).await;
@@ -505,7 +505,7 @@ pub mod tests {
 
     #[tokio::test]
     async fn several_questions_at_a_time_each_get_their_own_answer() {
-        let dir = std::env::temp_dir().join(format!("sayhand-line-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-line-{}", std::process::id()));
         let (url, mut got) = stand_in(|q| {
             let n = q["input"].as_u64().unwrap();
             (n < 9).then(|| vec![(80 / n, json!({"type": "response.created", "n": n})), (20, json!({"type": "response.completed", "n": n}))])

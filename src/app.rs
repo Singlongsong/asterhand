@@ -389,7 +389,7 @@ async fn engine(app: Arc<App>, mut orders: UnboundedReceiver<Order>) {
 /// The whole program, until the user leaves it. `guide`: with the first steps, even if they have been done before.
 pub fn start(guide: bool) -> Result<()> {
     // the handle is never closed, so the name is taken as long as we are there
-    let only = unsafe { CreateMutexW(None, false, w!("Local\\SayHand")) }.context("CreateMutexW");
+    let only = unsafe { CreateMutexW(None, false, w!("Local\\AsterHand")) }.context("CreateMutexW");
     if only.is_ok() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         if let Some(h) = tray::other() {
             tray::wake(h);

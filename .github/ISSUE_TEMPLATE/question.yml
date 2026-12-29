@@ -14,4 +14,4 @@ body:
     id: setup
     attributes:
       label: 版本和模型 / Version and model
-      placeholder: "0.2.0，DeepSeek"
+      placeholder: "0.3.0，某个 Responses/Chat 兼容模型"

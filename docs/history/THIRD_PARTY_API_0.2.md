@@ -1,4 +1,4 @@
-# 第三方 API 适配（阿里云百炼 / DashScope）
+> **历史归档，不是当前使用说明。** 本文记录最初基于上游 SayHand v0.2.0 加入阿里云百炼专用适配的阶段。后续 AsterHand 已移除内置百炼入口、改为全部自定义视觉/语音 API；当前说明见 [API_MANAGER.md](../API_MANAGER.md) 和根目录 [README.md](../../README.md)。\n\n# 第三方 API 适配（阿里云百炼 / DashScope）
 
 > **升级说明（自定义 API Manager）**：当前版本已移除内置百炼产品入口、整套视觉和语音都可以由用户自定义。设置页「API 管理」可添加、编辑、删除、测试、设为默认并切换任意 OpenAI Responses / Chat Completions 服务；语音识别单独填写 Base URL、Key、Model ID 和协议（Audio Transcriptions 或 Chat Audio）；主模型和语音都支持按 `/models` 一键获取可用模型。旧版内置百炼配置升级时自动迁移为普通可删除的用户 API，详见 [API_MANAGER.md](API_MANAGER.md)。下面关于百炼专用适配的手工说明只是旧版历史，不再代表当前产品界面。
 

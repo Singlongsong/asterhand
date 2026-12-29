@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn marks_are_on_the_pictures_the_model_gets() {
-        let dir = std::env::temp_dir().join(format!("sayhand-sim-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-sim-{}", std::process::id()));
         let store = Arc::new(FrameStore::default());
         let sim = Sim::load(Path::new("testdata/sim/answer.json"), Some("prices_down"), store.clone(), Log::open(&dir, false).unwrap()).unwrap();
         sim.watch(Arc::new(View::new(sim.displays(), 0)), None);
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn some_things_happen_by_themselves() {
-        let dir = std::env::temp_dir().join(format!("sayhand-sim-w-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-sim-w-{}", std::process::id()));
         let (store, log) = (Arc::new(FrameStore::default()), Log::open(&dir, false).unwrap());
         let sim = Sim::load(Path::new("testdata/sim/watch.json"), Some("installed"), store.clone(), log.clone()).unwrap();
         sim.watch(Arc::new(View::new(sim.displays(), 0)), None);

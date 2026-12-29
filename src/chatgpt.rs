@@ -102,7 +102,14 @@ impl Store {
     }
 
     fn load(&self) -> Result<Option<Saved>> {
-        match std::fs::read(&self.0) {
+        let read = match std::fs::read(&self.0) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let legacy = self.0.parent().map(|folder| folder.with_file_name(".sayhand").join("chatgpt.dat")).unwrap_or_else(|| self.0.clone());
+                std::fs::read(legacy)
+            }
+            other => other,
+        };
+        match read {
             Ok(b) => Ok(Some(serde_json::from_slice(&wincrypt::unseal(&b)?).map_err(|_| anyhow!("登录信息已损坏：{}", self.0.display()))?)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e).with_context(|| format!("无法读取 {}", self.0.display())),
@@ -690,7 +697,7 @@ pub mod tests {
 
     /// A sign-in with this many seconds left, kept in a folder of its own.
     pub fn signed_in(name: &str, left: i64, renew_at: &str) -> (Arc<Plan>, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("sayhand-plan-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("asterhand-plan-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let s = Saved { client: "oaiapp_1".into(), access: "old".into(), refresh: "r1".into(), until: now() + left, scopes: vec![DIRECT.into()], ..Default::default() };
         let store = Store(dir.join("chatgpt.dat"));
