@@ -121,6 +121,8 @@ fn request(to: &Transcribe) -> (String, Vec<(&str, &str)>) {
         Api::DeepSeek => (at(&to.url, "v1/tools/asr"), vec![]),
         // Qwen3-ASR-Flash is called through OpenAI-compatible Chat Completions with inline audio. `one` builds its JSON body.
         Api::Aliyun => (at(&to.url, "chat/completions"), vec![]),
+        // Speech models are chosen separately and never use the visual-agent-only generic protocols.
+        Api::Responses | Api::Chat => unreachable!("语音转写不支持通用视觉代理协议"),
     }
 }
 

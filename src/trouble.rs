@@ -74,6 +74,7 @@ impl Trouble {
             Api::DeepSeek => "DeepSeek",
             Api::Aliyun => "阿里云百炼",
             Api::OpenAi => "OpenAI",
+            Api::Responses | Api::Chat => "自定义 API",
         };
         match self {
             Self::Key(a) => format!("{} {}", who(a), t("API Key 无效", "API key is invalid")),
@@ -96,6 +97,7 @@ impl Trouble {
             Self::Key(_) | Self::Login | Self::Region(_) => Cure::Settings("account"),
             Self::Money(Api::DeepSeek) => Cure::Web("pay-deepseek"),
             Self::Money(Api::Aliyun) => Cure::Settings("account"),
+            Self::Money(Api::Responses | Api::Chat) => Cure::Settings("account"),
             Self::Money(_) => Cure::Web("pay-api"),
             Self::Used => Cure::Web("usage"),
             Self::Busy(_) | Self::Offline | Self::Unreachable(_) | Self::Lost => Cure::Again,

@@ -146,6 +146,50 @@ button.row:active kbd,.keys.new kbd{transform:translateY(2px);box-shadow:0 0 0 1
 @keyframes gone{to{opacity:0;transform:translateX(24px)}}
 @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 @media (forced-colors:active){.thumb{border:2px solid Highlight}.go,.field,.tile{border:1px solid ButtonText}.tile[aria-pressed=true]{border-color:Highlight}}
+/* API manager: a scrollable list of provider cards and a compact editor that fit the same narrow window */
+.api-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px;flex:none}
+.api-head h1{font-size:25px}
+.api-wrap{flex:1;min-height:0;overflow-y:auto;margin:10px -10px 0;padding:0 10px 10px;scrollbar-width:thin;scrollbar-color:#d5d7dc transparent}
+.api-card{padding:11px 0 12px;border-bottom:1px solid var(--line)}
+.api-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.api-title strong{font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.api-badge{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--sub);font-size:11px;line-height:1.7;white-space:nowrap}
+.api-badge.on{background:var(--btn);color:#fff}
+.api-badge.good{background:#eaf5ec;color:#1e6a33}
+.api-badge.bad{background:#fbeceb;color:var(--bad)}
+.api-meta{margin-top:3px;color:var(--sub);font-size:12.5px;line-height:1.55;overflow-wrap:anywhere;user-select:text}
+.api-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.api-btn{min-height:32px;padding:0 11px;border-radius:9px;background:var(--soft);color:var(--ink);font-size:13px;line-height:32px;white-space:nowrap;transition:background .15s,transform .12s}
+.api-btn:hover{background:#e8e9ed}
+.api-btn:active{transform:scale(.96)}
+.api-btn.pri{background:var(--btn);color:#fff}
+.api-btn.pri:hover{background:#3a3f4b}
+.api-btn.warn{color:var(--bad)}
+.api-btn:disabled{opacity:.45;transform:none}
+.api-form{flex:1;min-height:0;overflow-y:auto;margin:2px -8px 0;padding:0 8px 12px;scrollbar-width:thin}
+.api-label{display:block;margin:11px 0 4px;color:var(--sub);font-size:12.5px}
+.api-label b{color:var(--bad);font-weight:400}
+.api-input{display:block;width:100%;min-height:42px;padding:8px 12px;border:0;border-radius:11px;background:var(--soft);font-size:14px;line-height:1.45;user-select:text;cursor:text}
+textarea.api-input{resize:vertical;min-height:58px}
+select.api-input{appearance:auto;cursor:pointer}
+.api-input:focus{outline:none;box-shadow:0 0 0 1.5px var(--ink)}
+.api-input:disabled{opacity:.62}
+.api-hint{margin:4px 0 0;color:var(--sub);font-size:12px;line-height:1.55}
+.api-err{margin:10px 0 0;padding:8px 11px;border-radius:10px;background:#fbeceb;color:var(--bad);font-size:13px;line-height:1.55;overflow-wrap:anywhere;user-select:text}
+.api-report{margin-top:10px;padding:9px 11px;border-radius:11px;background:var(--soft);font-size:12.5px;line-height:1.5;user-select:text}
+.api-report.ok{background:#eef7ef}
+.api-report.bad{background:#fdf0ef}
+.api-report strong{display:block;margin-bottom:3px;overflow-wrap:anywhere}
+.api-check{display:flex;gap:6px;align-items:flex-start;margin-top:4px;overflow-wrap:anywhere}
+.api-mark{flex:none;width:17px;height:17px;line-height:17px;text-align:center;border-radius:50%;font-size:11px;font-weight:700;color:#fff}
+.api-mark.ok{background:#278246}.api-mark.no{background:#c7473e}
+.api-check small{display:block;color:var(--sub);font-size:11.5px}
+.api-foot{display:flex;gap:9px;margin-top:13px;flex:none}
+.api-foot .go{flex:1;min-height:46px;font-size:15px;padding:0 8px}
+.api-voice{flex:none;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.api-voice label{font-size:14px;flex:none}
+.api-voice select{flex:1;min-width:0;min-height:36px;padding:4px 8px;border:0;border-radius:9px;background:var(--soft);font-size:13px}
+.api-confirm{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--bad)}
 </style>
 </head>
 <body>
@@ -195,6 +239,8 @@ let state = null;
 // Where the user is. page: hello, first, mic, talk, ready, home, account, key, login, linked, voice, prefs. from: where "back" leads. who: the account being connected. pick: the list of microphones is open.
 let view = { page: "", from: "first", who: "deepseek", look: "", pick: false, setup: false, busy: false, wrong: "", sure: "", said: "", grab: false, grabbed: "" };
 let balance = "", heard = 0, fresh = "", hearing = false;
+// API manager state comes from the program: saved profiles (never their keys), the default/active profile and the independent voice service.
+let apiState = null;
 
 const w = (k) => WORDS[state.lang][k] ?? k;
 const name = (who) => (who === "plan" || who === "aliyun" ? w(who) : NAMES[who]);
@@ -269,12 +315,145 @@ const space = (h) => el("div", { style: `height:${h}px;flex:none` });
 // --- the pages ---
 
 const gpt = () => state.use === "gpt";
-const any = () => state.acc.deepseek || state.acc.plan || state.acc.api || state.acc.aliyun;
+const any = () => state.acc.deepseek || state.acc.plan || state.acc.api || state.acc.aliyun || state.acc.custom;
 const ask = (who, from) => move({ page: who === "plan" ? "login" : "key", who, from });
 const langs = () => ({ id: "lang", name: "language", value: state.lang, options: [["zh", "中文"], ["en", "English"]] });
 
 // Where the ball is on each page: how large, how far down its middle. 0: not there.
 const BALL = { hello: [264, 226], first: [128, 112], mic: [172, 142], talk: [104, 100], ready: [264, 226], home: [108, 78] };
+
+// --- API manager: list, edit, save, delete, default/active switch and real capability test ---
+const apiProfiles = () => apiState?.profiles || [];
+const apiProtocolName = (p) => (p === "chat" ? "Chat Completions" : "Responses");
+const apiBadge = (words, cls) => el("span", { class: "api-badge " + (cls || "") }, words);
+const apiButton = (words, onclick, more) => el("button", { class: "api-btn", onclick, ...more }, words);
+
+function openApis() {
+  const from = view.setup ? "first" : "home";
+  apiState = null;
+  view.apiDraft = null;
+  view.apiReport = null;
+  view.apiBusy = "";
+  view.apiDelete = "";
+  tell("apis", { action: "list" });
+  move({ page: "apis", from, apiErr: "" });
+}
+
+function editApi(p) {
+  view.apiReport = null;
+  view.apiErr = "";
+  view.apiBusy = "";
+  view.apiDelete = "";
+  view.apiDraft = p
+    ? { id: p.id, name: p.name, protocol: p.protocol, baseUrl: p.baseUrl, model: p.model, key: "", builtin: p.builtinKind || "", hasKey: p.hasKey }
+    : { id: "", name: "", protocol: "responses", baseUrl: "", model: "", key: "", builtin: "", hasKey: false };
+  move({ page: "api-edit" });
+}
+
+function apiSaveDraft() {
+  const d = view.apiDraft;
+  if (!d || view.apiBusy) return;
+  view.apiErr = "";
+  view.apiBusy = "save";
+  tell("apis", { action: "save", id: d.id || "", name: (d.name || "").trim(), key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol });
+  draw();
+}
+
+function apiTestDraft() {
+  const d = view.apiDraft;
+  if (!d || view.apiBusy) return;
+  view.apiErr = "";
+  view.apiReport = null;
+  view.apiBusy = "test";
+  tell("apis", { action: "test", draft: true, id: d.id || "", name: (d.name || "").trim(), key: d.key || "", baseUrl: (d.baseUrl || "").trim(), model: (d.model || "").trim(), protocol: d.protocol });
+  draw();
+}
+
+function apiTestSaved(p) {
+  if (view.apiBusy) return;
+  view.apiErr = "";
+  view.apiReport = null;
+  view.apiBusy = "test:" + p.id;
+  tell("apis", { action: "test", id: p.id });
+  draw();
+}
+
+function apiReportView(report) {
+  return el("div", { class: "api-report " + (report.ok ? "ok" : "bad"), role: "status", "aria-live": "polite" },
+    el("strong", {}, report.summary || (report.ok ? "测试通过" : "测试未通过")),
+    ...(report.checks || []).map((c) => el("div", { class: "api-check" },
+      el("span", { class: "api-mark " + (c.ok ? "ok" : "no"), "aria-hidden": "true" }, c.ok ? "✓" : "✕"),
+      el("span", { style: "flex:1;min-width:0" }, c.label, el("small", {}, c.detail || "")))));
+}
+
+function apiCard(p) {
+  const busy = view.apiBusy || "";
+  const report = view.apiReport && view.apiReport.id === p.id && !view.apiReport.draft ? view.apiReport : null;
+  const health = report || p.lastTest;
+  const buttons = [];
+  if (!p.isActive) buttons.push(apiButton("使用", () => { view.apiErr = ""; tell("apis", { action: "use", id: p.id }); }, { id: "api-use-" + p.id }));
+  if (!p.isDefault) buttons.push(apiButton("设为默认", () => { view.apiErr = ""; tell("apis", { action: "default", id: p.id }); }, { id: "api-default-" + p.id }));
+  buttons.push(apiButton(busy === "test:" + p.id ? "测试中…" : "测试连接", () => apiTestSaved(p), { id: "api-test-" + p.id, disabled: busy === "test:" + p.id || busy === "delete" }));
+  buttons.push(apiButton("编辑", () => editApi(p), { id: "api-edit-" + p.id }));
+  if (!p.builtin) buttons.push(apiButton("删除", () => move({ apiDelete: p.id, apiErr: "" }), { id: "api-delete-" + p.id, class: "api-btn warn" }));
+  return el("div", { class: "api-card", id: "api-card-" + p.id },
+    el("div", { class: "api-title" }, el("strong", {}, p.name),
+      p.isActive && apiBadge("使用中", "on"), p.isDefault && apiBadge("默认"), p.builtin && apiBadge("百炼内置"),
+      health && apiBadge(health.ok ? "已验证兼容" : "未通过能力测试", health.ok ? "good" : "bad")),
+    el("div", { class: "api-meta" }, "模型 ", p.model, " · ", apiProtocolName(p.protocol)),
+    el("div", { class: "api-meta", style: "user-select:text" }, p.baseUrl),
+    el("div", { class: "api-meta" }, p.hasKey ? "API Key 已加密保存" : "尚未保存 API Key"),
+    el("div", { class: "api-actions" }, buttons),
+    view.apiDelete === p.id && el("div", { class: "api-confirm", role: "alert" },
+      el("span", { style: "flex:1" }, "删除此 API？仅清除它自己的配置和密钥，其它 API 不受影响。"),
+      apiButton("取消", () => move({ apiDelete: "" }), { id: "api-delete-no" }),
+      apiButton(busy === "delete" ? "删除中…" : "确认删除", () => { view.apiErr = ""; view.apiBusy = "delete"; tell("apis", { action: "delete", id: p.id }); draw(); }, { id: "api-delete-yes", class: "api-btn warn", disabled: busy === "delete" })),
+    (report || (p.lastTest && view.apiReport && view.apiReport.id === p.id)) && apiReportView(report || p.lastTest));
+}
+
+function apiVoiceRow() {
+  const sel = el("select", { id: "api-voice", "aria-label": "语音识别服务（独立于主视觉模型）", onchange: (ev) => { view.apiErr = ""; tell("apis", { action: "voice", voice: ev.target.value }); } },
+    ...(apiState?.voices || []).map((v) => el("option", { value: v.id, selected: v.id === apiState.voice }, v.name + (v.available ? "" : "（未连接）"))));
+  view.apiBusy = view.apiBusy || "";
+  return el("div", { class: "api-voice" }, el("label", { for: "api-voice" }, "语音识别"), sel);
+}
+
+function apiEditor() {
+  const d = view.apiDraft;
+  if (!d) { move({ page: "apis" }); return []; }
+  const busy = !!view.apiBusy;
+  const textInput = (key, id, type, placeholder, attrs) => el("input", { class: "api-input", id, type: type || "text", placeholder, value: d[key] || "", autocomplete: "off", spellcheck: "false", ...(attrs || {}), oninput: (ev) => { d[key] = ev.target.value; if (view.apiErr) { view.apiErr = ""; } } });
+  const select = el("select", { class: "api-input", id: "api-protocol", onchange: (ev) => { d.protocol = ev.target.value; } },
+    el("option", { value: "responses", selected: d.protocol === "responses" }, "OpenAI Responses API（/responses）"),
+    el("option", { value: "chat", selected: d.protocol === "chat" }, "OpenAI Chat Completions API（/chat/completions）"));
+  if (d.builtin === "aliyun") select.disabled = true;
+  const save = go(busy && view.apiBusy === "save" ? "保存中…" : "保存配置", apiSaveDraft, { id: "api-save" });
+  save.disabled = busy;
+  const test = go(busy && view.apiBusy === "test" ? "测试中（可能需几十秒）…" : "测试连接与能力", apiTestDraft, { id: "api-test", class: "go plain" });
+  test.disabled = busy;
+  return [
+    el("div", { class: "api-head", style: "margin-top:2px" }, el("h1", {}, d.id ? "编辑 API" : "添加 API")),
+    el("div", { class: "api-form" },
+      el("label", { class: "api-label", for: "api-name" }, "API 名称 ", el("b", {}, "*")),
+      textInput("name", "api-name", "text", "例如：我的中转站", { maxlength: 64 }),
+      el("label", { class: "api-label", for: "api-url" }, "API Base URL ", el("b", {}, "*")),
+      textInput("baseUrl", "api-url", "url", "https:" + "//example.com/v1", { inputmode: "url" }),
+      el("div", { class: "api-hint" }, "兼容 OpenAI 的服务地址请填到 /v1 这一层；只需更换这里的地址和模型，无需改源代码。远程地址必须使用 https。"),
+      el("label", { class: "api-label", for: "api-model" }, "Model ID ", el("b", {}, "*")),
+      textInput("model", "api-model", "text", "例如：deepseek-chat、qwen3.8-flash、gpt-4.1-mini", { maxlength: 200 }),
+      el("label", { class: "api-label", for: "api-protocol" }, "API 协议"),
+      select,
+      el("div", { class: "api-hint" }, d.builtin === "aliyun" ? "此内置配置继续使用阿里云百炼专用适配，保留语音和原有行为。要接入其它协议请新建 API。" : "Responses 与 Chat Completions 都会转换为 SayHand 的屏幕操作工具协议，并检查图片、工具调用、SSE 流、多轮与结构化指令。"),
+      el("label", { class: "api-label", for: "api-key" }, "API Key ", d.hasKey ? "" : el("b", {}, "*")),
+      textInput("key", "api-key", "password", d.hasKey ? "已加密保存；留空表示不修改" : "粘贴该服务的 API Key", { autocomplete: "new-password" }),
+      el("div", { class: "api-hint" }, "Key 只通过 Windows DPAPI 加密保存在本机当前用户目录，每个 API 使用独立槽位；不会明文写进配置文件、日志或由界面读回。"),
+      view.apiErr && el("div", { class: "api-err", id: "api-error", role: "alert" }, view.apiErr),
+      view.apiReport && apiReportView(view.apiReport),
+      el("div", { class: "api-foot" }, test, save),
+      el("div", { class: "api-hint", style: "margin-top:7px" }, "保存后立即作为当前 API 使用。编辑已有配置时可先测试，再决定是否保存。"),
+    ),
+  ];
+}
 
 const PAGES = {
   hello: () => [
@@ -287,7 +466,8 @@ const PAGES = {
   first: () => [
     space(140),
     el("h1", { class: "center" }, w("connectTitle")),
-    el("div", { class: "rows", style: "margin-top:24px" }, ["aliyun", "deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") }, el("span", { class: "fill" }, name(who)), icon("more")))),
+    el("div", { class: "rows", style: "margin-top:24px" }, ["aliyun", "deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") }, el("span", { class: "fill" }, name(who)), icon("more"))),
+      el("button", { class: "row", id: "f-custom", onclick: openApis }, el("span", { class: "fill" }, "自定义 API"), el("span", { class: "note" }, "OpenAI 兼容"), icon("more"))),
     el("div", { class: "end" }, dots(0)),
   ],
 
@@ -317,13 +497,35 @@ const PAGES = {
     space(90),
     el("div", { class: "said", role: "status" }, view.said && el("span", {}, view.said)),
     el("div", { class: "rows close", style: "margin-top:4px" },
-      state.rows.filter((r) => r.id !== "pointer").map(choice), ...(state.use === "aliyun" ? [] : [choice(ways())]), hotkey(), micRow(), state.rows.filter((r) => r.id === "pointer").map(choice),
+      state.rows.filter((r) => r.id !== "pointer").map(choice), ...(state.use === "aliyun" || state.use === "custom" ? [] : [choice(ways())]), hotkey(), micRow(), state.rows.filter((r) => r.id === "pointer").map(choice),
       state.prefs && el("button", { class: "row", id: "prefs", onclick: () => move({ page: "prefs" }) }, el("span", {}, w("prefs")), el("span", { class: "note" }, state.prefs.lines.length || ""), icon("more")),
-      el("button", { class: "row", id: "account", onclick: () => move({ page: "account", look: state.use }) }, el("span", {}, w("account")), el("span", { class: "note" }, gpt() ? (state.acc[state.gpt] ? name(state.gpt) : w("connect")) : state.use === "aliyun" ? (state.acc.aliyun ? name("aliyun") : w("connect")) : state.acc.deepseek ? w("connected") : w("connect")), icon("more")),
+      ...(state.use === "custom" ? [] : [el("button", { class: "row", id: "account", onclick: () => move({ page: "account", look: state.use }) }, el("span", {}, w("account")), el("span", { class: "note" }, gpt() ? (state.acc[state.gpt] ? name(state.gpt) : w("connect")) : state.use === "aliyun" ? (state.acc.aliyun ? name("aliyun") : w("connect")) : state.acc.deepseek ? w("connected") : w("connect")), icon("more"))]),
+      el("button", { class: "row", id: "apis", onclick: openApis }, el("span", {}, "API 管理"), el("span", { class: "note", style: "max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, state.use === "custom" ? state.apiModel : "多模型切换"), icon("more")),
       el("div", { class: "row" }, el("span", { class: "fill", style: "flex:1" }, w("language")), seg(langs()))),
     el("div", { class: "foot" }, sure("reset", "resetSure", "restore", () => { tell("reset"); say(w("restored")); }) || [text(w("reset"), () => move({ sure: "reset" }), { id: "reset" }), el("span", { style: "flex:1" }), text(w("agent"), () => { tell("agent"); say(w("copied")); }, { id: "agent" })]),
     micList(),
   ],
+
+  apis: () => {
+    const head = el("div", { class: "api-head" }, el("h1", {}, "API 管理"), apiButton("+ 添加 API", () => editApi(null), { id: "api-add", class: "api-btn pri", style: "min-height:36px;line-height:36px" }));
+    if (!apiState || apiState.error) {
+      return [space(30), el("h1", {}, "API 管理"), el("div", { class: "api-err", role: "alert", style: "margin-top:24px" }, apiState?.error ? "无法读取 API 配置：" + apiState.error : "正在读取已保存的 API…")];
+    }
+    const profiles = apiProfiles();
+    return [
+      head,
+      el("div", { class: "api-hint", style: "margin-top:5px;flex:none" }, "添加任意 OpenAI 兼容服务，保存多个配置并随时切换。修改一个 API 不会影响其它 API。"),
+      view.apiErr && el("div", { class: "api-err", role: "alert", style: "flex:none" }, view.apiErr),
+      el("div", { class: "api-wrap" },
+        profiles.length === 0 && el("p", { class: "api-hint", style: "margin-top:24px" }, "还没有 API 配置。点击右上角“添加 API”开始。"),
+        ...profiles.map(apiCard)),
+      apiVoiceRow(),
+      el("div", { class: "api-hint", style: "margin-top:6px;flex:none" }, "语音识别与主视觉模型独立选择；切换上方 API 不会改变语音识别服务。"),
+      view.setup && el("div", { style: "display:flex;justify-content:center;flex:none;margin-top:4px" }, text("稍后再设置，先返回", () => move({ page: "first" }), { id: "api-later" })),
+    ];
+  },
+
+  "api-edit": () => apiEditor(),
 
   prefs: () => {
     const p = state.prefs, send = () => tell("prefs", { text: p.lines.join("\n") });
@@ -444,7 +646,7 @@ const PAGES = {
   ],
 };
 
-const BACK = { first: () => "hello", mic: () => (any() ? "hello" : "first"), talk: () => "mic", ready: () => "talk", account: () => "home", prefs: () => "home", voice: () => (view.setup ? "" : "account"), key: () => view.from, login: () => view.from };
+const BACK = { first: () => "hello", mic: () => (any() ? "hello" : "first"), talk: () => "mic", ready: () => "talk", account: () => "home", prefs: () => "home", apis: () => view.from || "home", "api-edit": () => "apis", voice: () => (view.setup ? "" : "account"), key: () => view.from, login: () => view.from };
 const SKIP = { first: "mic", mic: "talk", talk: "ready" };
 
 // An account is there and everything about it has been asked.
@@ -502,6 +704,13 @@ function grab() {
 function move(to) {
   if (view.grab) tell("grab", { on: false });
   const from = view.page;
+  // Leaving the editor drops the draft, including any key typed into it, from the page.
+  if (from === "api-edit" && to.page && to.page !== "api-edit") {
+    view.apiDraft = null;
+    view.apiReport = null;
+    view.apiErr = "";
+    view.apiBusy = "";
+  }
   if (from === "login" && view.busy && to.page && to.page !== "login" && to.page !== "linked") tell("cancel");
   if (to.page && to.page !== from) view = { ...view, busy: false, wrong: "", sure: "", said: "", key: "", as: "" };
   view.grab = false;
@@ -579,7 +788,8 @@ const SAYS = {
     if (start && state.page === "account" && any()) return move({ page: "account", look: state.use });
     if (start) return move(state.first ? { page: "hello", setup: true } : { page: any() ? "home" : "first", setup: !any() });
     if (view.setup) return draw();
-    if (!any() && view.page !== "key" && view.page !== "login") return move({ page: "first", setup: true });
+    if (!any() && !["key", "login", "apis", "api-edit"].includes(view.page)) return move({ page: "first", setup: true });
+    if (view.page === "apis" || view.page === "api-edit") return draw();
     if (view.page === "account" && !(view.look === "gpt" ? state.acc.plan || state.acc.api : view.look === "aliyun" ? state.acc.aliyun : state.acc.deepseek)) return move({ page: "home" });
     if (view.page === "prefs" && document.activeElement?.tagName === "INPUT") return; // not while somebody types
     draw();
@@ -600,6 +810,36 @@ const SAYS = {
   balance(m) {
     balance = m.text;
     if (view.page === "account") draw();
+  },
+  // API manager state; this channel never carries a typed API key
+  apis(m) {
+    if (m.state) apiState = m.state;
+    view.apiBusy = "";
+    if (m.error) view.apiErr = m.error;
+    else {
+      if (m.action === "save" && m.ok) {
+        view.apiDraft = null;
+        view.apiReport = null;
+        view.apiErr = "";
+        if (view.page === "api-edit") {
+          view.page = "apis";
+          if (view.from === "first") { view.from = "home"; view.setup = false; }
+        }
+      }
+      if (m.action === "delete" && m.ok) view.apiDelete = "";
+      if (["save", "delete", "use", "default", "voice"].includes(m.action) && m.ok) view.apiErr = "";
+      if (m.action === "voice" && m.ok) view.apiBusy = "";
+    }
+    draw();
+  },
+  apiTest(m) {
+    view.apiBusy = "";
+    view.apiReport = m.report || null;
+    if (view.apiReport && !m.draft) {
+      const p = apiProfiles().find((x) => x.id === m.id);
+      if (p) p.lastTest = m.report;
+    }
+    draw();
   },
   level: (m) => state && level(m.v),
   // the window was open already, and something wants to show this page

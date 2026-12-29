@@ -82,6 +82,8 @@ fn needs(p: &Provider) -> Who {
     match (p.api, p.auth) {
         (Api::DeepSeek, _) => Who::DeepSeek,
         (Api::Aliyun, _) => Who::Aliyun,
+        // Generic gateways have no account row of their own; their key is managed by API Manager.
+        (Api::Responses | Api::Chat, _) => Who::Api,
         (Api::OpenAi, AuthMode::Chatgpt) => Who::Plan,
         (Api::OpenAi, AuthMode::ApiKey) => Who::Api,
     }
@@ -173,6 +175,7 @@ fn talk(always: bool, cfg: &Config) -> Lines {
             Api::DeepSeek => DEEPSEEK,
             // Bailian's always-on speech is not wired in; it stays push-to-talk.
             Api::Aliyun => "",
+            Api::Responses | Api::Chat => "",
         };
         Some((format!("provider.{name}"), "live", text(live)))
     };
@@ -243,6 +246,7 @@ impl Accounts {
             Api::DeepSeek => "deepseek",
             Api::Aliyun => "aliyun",
             Api::OpenAi => "gpt",
+            Api::Responses | Api::Chat => "custom",
         };
         // what comes of it with the accounts there are
         let mut now = cfg.provider.clone();
@@ -250,7 +254,11 @@ impl Accounts {
         let mic = &cfg.audio.microphone;
         // the settings may name only a part of it
         let mic = mics.iter().find(|m| !mic.is_empty() && m.to_lowercase().contains(&mic.to_lowercase())).unwrap_or(mic);
-        let mut rows = vec![gives("use", "model", use_now, vec![["gpt", "GPT"], ["deepseek", "DeepSeek"], ["aliyun", "aliyun"]])];
+        let mut rows = if use_now == "custom" {
+            vec![]
+        } else {
+            vec![gives("use", "model", use_now, vec![["gpt", "GPT"], ["deepseek", "DeepSeek"], ["aliyun", "aliyun"]])]
+        };
         if cfg.provider.api == Api::OpenAi {
             rows.push(gives("speed", "speed", if [FAST, "priority"].contains(&cfg.provider.tier.as_str()) { "fast" } else { "normal" }, vec![["normal", "normal"], ["fast", "quick"]]));
         }
@@ -260,7 +268,8 @@ impl Accounts {
             "gpt": account.name(),
             "registered": chatgpt::registered(),
             "voice": voice(&openai, has).map_or("", Who::name),
-            "acc": {"deepseek": has.deepseek, "plan": has.plan, "api": has.api, "aliyun": has.aliyun},
+            "acc": {"deepseek": has.deepseek, "plan": has.plan, "api": has.api, "aliyun": has.aliyun, "custom": matches!(cfg.provider.api, Api::Responses | Api::Chat) && cfg.key(&cfg.provider.key_env).is_ok()},
+            "apiModel": if matches!(cfg.provider.api, Api::Responses | Api::Chat) { cfg.provider.model.clone() } else { String::new() },
             "lang": cfg.lang().name(),
             "rows": rows,
             "talk": {

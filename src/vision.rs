@@ -218,6 +218,8 @@ fn aliyun_tool_choice(list: &Value) -> Value {
 /// Where the pieces of an answer come from.
 enum Pieces {
     Http { buf: Vec<u8>, stream: std::pin::Pin<Box<dyn futures_util::Stream<Item = reqwest::Result<bytes::Bytes>> + Send>> },
+    /// A Chat Completions SSE stream translated into Responses-shaped events.
+    Chat(crate::chat::ChatStream),
     Line(Answer),
 }
 
@@ -226,6 +228,7 @@ impl Pieces {
     async fn next(&mut self) -> Result<Option<Value>> {
         match self {
             Self::Line(a) => Ok(Some(a.events.recv().await.context("连接已断开")?)),
+            Self::Chat(c) => c.next().await,
             Self::Http { buf, stream } => loop {
                 while let Some(p) = buf.iter().position(|&b| b == b'\n') {
                     let line: Vec<u8> = buf.drain(..=p).collect();
@@ -451,7 +454,7 @@ impl Vision {
     pub fn size(&self, f: &Frame, small: bool) -> (u32, u32) {
         match self.provider.api {
             _ if small => f.size_in(self.provider.small_height),
-            Api::OpenAi | Api::Aliyun => f.size_in(FULL),
+            Api::OpenAi | Api::Aliyun | Api::Responses | Api::Chat => f.size_in(FULL),
             Api::DeepSeek => crops::kept(f.w, f.h, 1.0),
         }
     }
@@ -507,15 +510,32 @@ impl Vision {
         bail!("请求多次被拒绝")
     }
 
+    /// One non-streaming answer as a Responses-shaped object. Chat Completions gateways are translated back.
+    async fn completed(&self, mut body: Value) -> Result<Value> {
+        if self.provider.api == Api::Chat {
+            body["stream"] = json!(false);
+            let raw: Value = self.send(body).await?.json().await?;
+            if raw.get("error").is_some() && raw.get("choices").is_none() {
+                bail!("{}", raw["error"]);
+            }
+            Ok(crate::chat::response_from_chat(&raw))
+        } else {
+            Ok(self.send(body).await?.json().await?)
+        }
+    }
+
     fn body(&self, a: &Ask, see: &Pictures) -> Value {
         let m = &self.provider;
         let openai = m.api == Api::OpenAi;
         let aliyun = m.api == Api::Aliyun;
+        let generic_responses = m.api == Api::Responses;
+        let chat = m.api == Api::Chat;
+        let stateless = aliyun || generic_responses || chat;
         // OpenAI remembers the conversation: the setting it began with stays, or everything before would have to be read anew
         let remembers = openai;
         // a quick question has to be quick
-        let effort = if aliyun {
-            // Every Aliyun request is self-contained, so its thinking level can be chosen per request.
+        let effort = if stateless {
+            // Every stateless request is self-contained, so its thinking level can be chosen per request.
             if a.frame.is_none() || a.plain {
                 "none"
             } else if a.think {
@@ -539,11 +559,13 @@ impl Vision {
         } else if aliyun {
             // Bailian accepts `store`, but not OpenAI's `service_tier`. It keeps no state for us; the HTTP line replays the conversation.
             set("store", json!(false));
+        } else if generic_responses {
+            set("store", json!(false));
         }
         if a.frame.is_none() {
             set("instructions", json!(self.prompts.quick(a.marks.0, a.marks.1, self.case.whole && !a.open)));
             let list = quick_tools(&self.prompts, a.marks.0, a.marks.1);
-            let list = if aliyun { fit_aliyun_tools(list) } else { list };
+            let list = if stateless { fit_aliyun_tools(list) } else { list };
             if aliyun {
                 let choice = aliyun_tool_choice(&list);
                 set("tools", list);
@@ -557,10 +579,8 @@ impl Vision {
         let mut input = vec![];
         if let Some(l) = &a.link {
             if let Some(p) = &l.from {
-                // For Aliyun this is read, and removed, by `Line::telling_all`, which rebuilds the whole input itself.
-                if openai || aliyun {
-                    set("previous_response_id", json!(p.response));
-                }
+                // On HTTP providers this is read and removed by `Line::telling_all`, which selects the stored prefix and rebuilds the whole input itself.
+                set("previous_response_id", json!(p.response));
             }
             input.extend(l.results.iter().map(|(id, r)| json!({"type": "function_call_output", "call_id": id, "output": r})));
             if openai && a.think != l.thinking {
@@ -601,7 +621,7 @@ impl Vision {
         input.push(json!({"role": "user", "content": content}));
         set("instructions", json!(self.prompts.main(self.case)));
         let list = tools(&self.prompts, self.case);
-        let list = if aliyun { fit_aliyun_tools(list) } else { list };
+        let list = if stateless { fit_aliyun_tools(list) } else { list };
         if aliyun {
             let choice = aliyun_tool_choice(&list);
             set("tools", list);
@@ -641,7 +661,7 @@ impl Vision {
     pub async fn clear(&self, words: &str, hold: Hold) -> Result<bool, String> {
         let body = json!({"model": self.provider.model, "reasoning": {"effort": "none"}, "max_output_tokens": 8, "instructions": self.prompts.note("clear", &[]), "input": format!("听到的：{words}")});
         let ask = async {
-            let r: Value = self.send(body).await?.json().await?;
+            let r: Value = self.completed(body).await?;
             hold.settle(token_cost(&self.provider.model, &self.provider.price, "", &r["usage"]), json!({"model": self.provider.model, "clear": true, "usage": r["usage"]}));
             let said = r["output"].as_array().into_iter().flatten().filter_map(|o| o["content"].as_array()).flatten().filter_map(|c| c["text"].as_str()).collect::<String>();
             anyhow::Ok(said.trim().starts_with('能'))
@@ -662,12 +682,17 @@ impl Vision {
     async fn wished(&self, text: String, hold: Hold) -> Result<Change> {
         let (m, openai) = (&self.provider, self.provider.api == Api::OpenAi);
         let aliyun = m.api == Api::Aliyun;
+        let generic_responses = m.api == Api::Responses;
+        let chat = m.api == Api::Chat;
         // the plan answers in no other way than piece by piece
         let mut tools = wish_tools(&self.prompts);
         let choice = if aliyun {
             tools = fit_aliyun_tools(tools);
             aliyun_tool_choice(&tools)
         } else {
+            if generic_responses || chat {
+                tools = fit_aliyun_tools(tools);
+            }
             json!("required")
         };
         let mut body = json!({"model": m.model, "stream": true, "reasoning": {"effort": if openai { &m.effort } else { "none" }}, "tool_choice": "required",
@@ -675,13 +700,14 @@ impl Vision {
         body["tool_choice"] = choice;
         if openai {
             (body["store"], body["service_tier"]) = (json!(false), json!(m.tier));
-        } else if aliyun {
+        } else if aliyun || generic_responses {
             body["store"] = json!(false);
         }
         if let Some(p) = self.auth.plan() {
             p.fit(&mut body)?;
         }
-        let mut pieces = Pieces::Http { buf: vec![], stream: Box::pin(self.send(body).await?.bytes_stream()) };
+        let answer = self.send(body).await?;
+        let mut pieces = if chat { Pieces::Chat(crate::chat::ChatStream::new(answer)) } else { Pieces::Http { buf: vec![], stream: Box::pin(answer.bytes_stream()) } };
         let mut change = None;
         while let Some(e) = pieces.next().await? {
             match e["type"].as_str().unwrap_or("") {
@@ -689,7 +715,7 @@ impl Vision {
                 "response.completed" => {
                     let r = &e["response"];
                     // Some compatible gateways deliver the finished function call only in the completed response.
-                    if change.is_none() && aliyun {
+                    if change.is_none() && (aliyun || generic_responses || chat) {
                         change = r["output"].as_array().into_iter().flatten().filter(|o| o["type"] == "function_call").find_map(|o| o["arguments"].as_str().and_then(wish));
                     }
                     let (plan, tier) = (self.auth.plan().is_some(), r["service_tier"].as_str().unwrap_or(&m.tier));
@@ -718,7 +744,7 @@ impl Vision {
             {"type": "input_image", "image_url": picture, "detail": "original"}]);
         let body = json!({"model": self.provider.model, "reasoning": {"effort": "none"}, "tool_choice": "required", "instructions": p.tool("second_look"),
             "tools": second_look_tools(p), "input": [{"role": "user", "content": content}]});
-        let r: Value = self.send(body).await?.json().await?;
+        let r: Value = self.completed(body).await?;
         hold.settle(token_cost(&self.provider.model, &self.provider.price, "", &r["usage"]), json!({"model": self.provider.model, "second_look": true, "usage": r["usage"]}));
         let call = r["output"].as_array().into_iter().flatten().find(|o| o["type"] == "function_call" && o["name"] == "point");
         let Some(f) = call.and_then(|c| c["arguments"].as_str()).map(|a| fields(a).closed) else { return Ok(None) };
@@ -824,7 +850,11 @@ impl Vision {
                 let resp = tokio::time::timeout(silent, self.send(body)).await.context("请求超时")??;
                 server = resp.headers().get("openai-processing-ms").and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
                 headers = Some(t0.elapsed().as_millis() as u64);
-                Pieces::Http { buf: vec![], stream: Box::pin(resp.bytes_stream()) }
+                if self.provider.api == Api::Chat {
+                    Pieces::Chat(crate::chat::ChatStream::new(resp))
+                } else {
+                    Pieces::Http { buf: vec![], stream: Box::pin(resp.bytes_stream()) }
+                }
             }
         };
 

@@ -35,6 +35,13 @@ pub const ONCE: &str = "once";
 
 /// Send one request. If the strict address does not take it and the usual one does, it is the usual one from now on.
 pub async fn post(http: &reqwest::Client, to: &Provider, auth: &HeaderValue, body: Bytes) -> reqwest::Result<reqwest::Response> {
+    if to.api == crate::config::Api::Chat {
+        // Internal requests speak the Responses shape. A generic Chat Completions gateway gets a translated body
+        // and its stream is translated back by `chat::ChatStream` where responses are read.
+        let internal = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+        let body = crate::chat::request_body(&internal).to_string();
+        return http.post(to.at("chat/completions")).header(AUTHORIZATION, auth.clone()).header(CONTENT_TYPE, "application/json").body(body).send().await;
+    }
     post_to(http, to.strict(), to, auth, body).await
 }
 
@@ -290,20 +297,32 @@ impl Line {
                 if !r.status().is_success() {
                     bail!("HTTP {}: {}", r.status(), r.text().await.unwrap_or_default().chars().take(300).collect::<String>());
                 }
-                let (mut buf, mut stream) = (vec![], r.bytes_stream());
-                while let Some(chunk) = stream.next().await {
-                    buf.extend_from_slice(&chunk?);
-                    while let Some(p) = buf.iter().position(|&c| c == b'\n') {
-                        let line: Vec<u8> = buf.drain(..=p).collect();
-                        // `data: {...}` is what OpenAI sends; some compatible gateways omit the space after the colon.
-                        let Some(data) = line.strip_prefix(b"data:") else { continue };
-                        let Some(v) = serde_json::from_slice::<Value>(data.trim_ascii_start()).ok() else { continue };
+                if to.api == crate::config::Api::Chat {
+                    let mut events = crate::chat::ChatStream::new(r);
+                    while let Some(v) = events.next().await? {
                         if v["type"] == "response.completed" {
                             me.keep(number, &v["response"], std::mem::take(&mut said));
                         }
-                        // nobody waits for it any more: that also ends the request
                         if tx.send(v).is_err() {
                             return Ok(());
+                        }
+                    }
+                } else {
+                    let (mut buf, mut stream) = (vec![], r.bytes_stream());
+                    while let Some(chunk) = stream.next().await {
+                        buf.extend_from_slice(&chunk?);
+                        while let Some(p) = buf.iter().position(|&c| c == b'\n') {
+                            let line: Vec<u8> = buf.drain(..=p).collect();
+                            // `data: {...}` is what OpenAI sends; some compatible gateways omit the space after the colon.
+                            let Some(data) = line.strip_prefix(b"data:") else { continue };
+                            let Some(v) = serde_json::from_slice::<Value>(data.trim_ascii_start()).ok() else { continue };
+                            if v["type"] == "response.completed" {
+                                me.keep(number, &v["response"], std::mem::take(&mut said));
+                            }
+                            // nobody waits for it any more: that also ends the request
+                            if tx.send(v).is_err() {
+                                return Ok(());
+                            }
                         }
                     }
                 }

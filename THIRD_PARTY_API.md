@@ -1,5 +1,7 @@
 # 第三方 API 适配（阿里云百炼 / DashScope）
 
+> **升级说明（API Manager）**：现在设置页提供独立的「API 管理」，可以添加、编辑、删除、测试、设为默认并随时切换任意 OpenAI Responses / Chat Completions 兼容服务；每个 API 的 Key 独立 DPAPI 保存，主视觉模型与语音识别独立配置。本文档下面的手工 `[provider.<name>]` 方法仍然有效，详细界面、Chat 适配、能力探测和安全模型见 [API_MANAGER.md](API_MANAGER.md)。
+
 这是 Lenfaa/SayHand 原版 v0.2.0（main `b1a8445` 快照）的本地增强版，保留 OpenAI 与 DeepSeek 原有行为，新增：
 
 - **阿里云百炼作为一等服务商**：`api = "aliyun"`，默认 `base_url = https://dashscope.aliyuncs.com/compatible-mode/v1`，默认密钥环境变量 `DASHSCOPE_API_KEY`。

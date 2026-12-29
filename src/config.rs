@@ -110,6 +110,10 @@ pub const GPT_LIVE: &str = "gpt-live-1.2";
 pub const DEEPSEEK: &str = "deepseek";
 /// Alibaba Cloud Model Studio (百炼 / DashScope), through its OpenAI-compatible Responses API.
 pub const ALIYUN: &str = "aliyun";
+/// A user-managed OpenAI Responses compatible endpoint, called over HTTP SSE.
+pub const RESPONSES: &str = "responses";
+/// A user-managed OpenAI Chat Completions compatible endpoint.
+pub const CHAT: &str = "chat";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Api {
@@ -119,15 +123,30 @@ pub enum Api {
     DeepSeek,
     /// Alibaba Cloud Bailian: stateless Responses requests over HTTP, plus Qwen3-ASR through Chat Completions.
     Aliyun,
+    /// Any OpenAI Responses API compatible provider configured by the user.
+    Responses,
+    /// Any OpenAI Chat Completions compatible provider configured by the user.
+    Chat,
 }
 
 impl Api {
     pub fn named(name: &str) -> Option<Self> {
         let name = name.trim();
-        if name.eq_ignore_ascii_case("dashscope") || name.eq_ignore_ascii_case("bailian") {
+        if ["dashscope", "bailian"].iter().any(|n| name.eq_ignore_ascii_case(n)) {
             return Some(Self::Aliyun);
         }
+        if ["responses", "openai-responses", "openai_responses"].iter().any(|n| name.eq_ignore_ascii_case(n)) {
+            return Some(Self::Responses);
+        }
+        if ["chat", "openai-chat", "openai_chat", "chat-completions", "chat_completions"].iter().any(|n| name.eq_ignore_ascii_case(n)) {
+            return Some(Self::Chat);
+        }
         [(OPENAI, Self::OpenAi), (DEEPSEEK, Self::DeepSeek), (ALIYUN, Self::Aliyun)].into_iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, a)| a)
+    }
+
+    /// The protocols that can transcribe speech. The two generic gateways are visual-agent protocols only.
+    pub fn voice_named(name: &str) -> Option<Self> {
+        Self::named(name).filter(|a| !matches!(a, Self::Responses | Self::Chat))
     }
 
     pub fn name(self) -> &'static str {
@@ -135,6 +154,8 @@ impl Api {
             Self::OpenAi => OPENAI,
             Self::DeepSeek => DEEPSEEK,
             Self::Aliyun => ALIYUN,
+            Self::Responses => RESPONSES,
+            Self::Chat => CHAT,
         }
     }
 }
@@ -239,6 +260,14 @@ impl Provider {
             Api::Aliyun => Self {
                 name: s(ALIYUN), api, auth: AuthMode::ApiKey, model: s("qwen3.8-flash"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
                 url: s(ALIYUN_URL), key_env: s("DASHSCOPE_API_KEY"), live: String::new(), transcribe: s(ALIYUN), price: Price::default(), loose: Arc::default(),
+            },
+            Api::Responses => Self {
+                name: s(RESPONSES), api, auth: AuthMode::ApiKey, model: s("gpt-4.1-mini"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
+                url: s(OPENAI_URL), key_env: s("SAYHAND_RESPONSES_API_KEY"), live: String::new(), transcribe: s(OPENAI), price: Price::default(), loose: Arc::default(),
+            },
+            Api::Chat => Self {
+                name: s(CHAT), api, auth: AuthMode::ApiKey, model: s("gpt-4o-mini"), effort: s("none"), think: s("none"), tier: String::new(), small_height: 600, halves: false, show_press: false, second_look: false, ahead: false, twice: false, plain_after_ms: 0, keep_tokens: 48_000,
+                url: s(OPENAI_URL), key_env: s("SAYHAND_CHAT_API_KEY"), live: String::new(), transcribe: s(OPENAI), price: Price::default(), loose: Arc::default(),
             },
         }
     }
@@ -417,7 +446,7 @@ impl Config {
                     all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
                     format!("[model] provider = \"{name}\" 未定义，可用：{}", all.join("、"))
                 }
-                Some((n, _)) => format!("[provider.{n}] api 应为 {OPENAI}、{DEEPSEEK} 或 {ALIYUN}"),
+                        Some((n, _)) => format!("[provider.{n}] api 应为 {OPENAI}、{DEEPSEEK}、{ALIYUN}、{RESPONSES} 或 {CHAT}"),
             });
         };
         let (base, l) = (Provider::of(api), found.map(|f| f.1.clone()).unwrap_or_default());
@@ -481,7 +510,7 @@ impl Config {
     /// are written down.
     pub fn transcriber(&self) -> Result<Transcribe, String> {
         let name = self.provider.transcribe.trim();
-        let api = Api::named(name).ok_or_else(|| format!("[provider.{}] transcribe = \"{name}\" 不支持，可用：{OPENAI}、{DEEPSEEK}", self.provider.name))?;
+        let api = Api::voice_named(name).ok_or_else(|| format!("[provider.{}] transcribe = \"{name}\" 不支持，可用：{OPENAI}、{DEEPSEEK}、{ALIYUN}", self.provider.name))?;
         let l = self.transcribe.iter().find(|(n, _)| n.trim().eq_ignore_ascii_case(name)).map(|(_, l)| l.clone()).unwrap_or_default();
         let home = if self.provider.api == api { self.provider.clone() } else { self.named(api.name())? };
         let (model, usd, streaming) = match api {
@@ -489,6 +518,7 @@ impl Config {
             Api::DeepSeek => ("asr", 0.058, ""),
             // qwen3-asr-flash, OpenAI-compatible Chat Completions. The price is a rough estimate (about ¥0.39/hour).
             Api::Aliyun => ("qwen3-asr-flash", 0.054, ""),
+            Api::Responses | Api::Chat => unreachable!("voice_named 不包含仅用于视觉代理的通用协议"),
         };
         Ok(Transcribe {
             api,
@@ -511,7 +541,7 @@ impl Config {
         if self.hears_all() && b.api != Api::DeepSeek {
             return Err(format!("{section} live = \"{DEEPSEEK}\" 需要 DeepSeek 的模型；OpenAI 可用 \"gpt-live-1.2\"，或设为 \"\" 按住说话"));
         }
-        if let Some(n) = self.transcribe.keys().find(|n| Api::named(n).is_none()) {
+        if let Some(n) = self.transcribe.keys().find(|n| Api::voice_named(n).is_none()) {
             return Err(format!("[transcribe.{n}] 不支持，可用：{OPENAI}、{DEEPSEEK}、{ALIYUN}"));
         }
         for (place, url) in [(section.as_str(), &b.url), ("[live]", live.as_ref().map_or(&b.url, |l| &l.url)), ("[transcribe]", &transcriber.url)] {

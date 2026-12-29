@@ -457,6 +457,35 @@ impl Window {
                 let app = self.app.clone();
                 self.later(async move { json!({"say": "balance", "text": app.accounts().balance().await.unwrap_or_default()}) });
             }
+            "apis" => {
+                let (app, msg) = (self.app.clone(), m.clone());
+                self.later(async move {
+                    let home = app.accounts().0.0.clone();
+                    let action = msg["action"].as_str().unwrap_or("list");
+                    if action == "test" {
+                        let report = crate::apis::test(&home, &msg).await;
+                        return json!({"say": "apiTest", "id": msg["id"].as_str().unwrap_or(""), "draft": msg["draft"].as_bool() == Some(true), "report": crate::apis::health_json(&report)});
+                    }
+                    let id = msg["id"].as_str().unwrap_or("");
+                    let done = match action {
+                        "save" => crate::apis::save(&home, &msg),
+                        "delete" => crate::apis::delete(&home, id),
+                        "use" => crate::apis::activate(&home, id),
+                        "default" => crate::apis::set_default(&home, id),
+                        "voice" => crate::apis::set_voice(&home, msg["voice"].as_str().unwrap_or("")),
+                        _ => Ok(()),
+                    };
+                    match done {
+                        Ok(()) => {
+                            if action != "list" {
+                                app.changed(false);
+                            }
+                            json!({"say": "apis", "state": crate::apis::state(&home), "action": action, "ok": true})
+                        }
+                        Err(e) => json!({"say": "apis", "state": crate::apis::state(&home), "action": action, "error": format!("{e:#}")}),
+                    }
+                });
+            }
             "paste" => {
                 if let Some(text) = clipboard(self.hwnd).filter(|t| !t.is_empty()) {
                     self.say(&json!({"say": "pasted", "text": text}));
