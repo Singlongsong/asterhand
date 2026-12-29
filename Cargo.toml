@@ -7,6 +7,8 @@ default-run = "sayhand"
 license = "MIT"
 description = "AsterHand — an independently branded, MIT-licensed Windows desktop voice agent forked from Lenfaa/SayHand, with custom multimodal APIs and speech backends."
 readme = "README.md"
+repository = "https://github.com/Singlongsong/asterhand"
+homepage = "https://github.com/Singlongsong/asterhand"
 
 [[bin]]
 name = "sayhand"

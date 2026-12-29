@@ -1,6 +1,6 @@
 # GitHub 发布信息与首页文案
 
-> 将 `YOUR_GITHUB_USERNAME` 替换为你的 GitHub 账号；本文是提交到 GitHub 时可直接复制的内容，仓库尚未由发布整理流程推送。
+> 发布仓库：<https://github.com/Singlongsong/asterhand>。本文中的 Description、Topics、Release 标题、更新说明与首页文案可直接复制到对应的 GitHub 设置页面。
 
 ## 1. 仓库名称建议
 
@@ -133,8 +133,8 @@ SayHand was designed and developed by Lenfaa: https://github.com/Lenfaa/SayHand.
 - 描述：`自定义视觉与语音 API，多模型切换，默认关闭思考。MIT 开源，基于 SayHand 的独立二次开发。`
 - 预览图：暂时使用 `docs/images/asterhand-logo.png` 与新界面截图组合成 1200×630；不要截入真实密钥或私聊。若后续制作，仅使用原创 AsterHand 图标和本项目截图。
 
-## 发布前必须替换/确认
+## 后续发布确认
 
-1. `YOUR_GITHUB_USERNAME`：README 克隆命令、Cargo 构建示例、设置窗口隐私按钮默认链接及 GitHub 描述中的账号占位符；正式二进制建议以 `ASTERHAND_REPOSITORY=https://github.com/<你的账号>/asterhand` 重新构建。
-2. 新品牌名可在正式注册前做一次 GitHub、商标/公司名和 npm 等检索；本整理按“AsterHand”执行，未代表法律层面的商标可用性检索。
+1. 仓库地址与默认隐私链接已配置为 `Singlongsong/asterhand`；如迁移账号或改名，需设置 `ASTERHAND_REPOSITORY` 并重新构建。
+2. 新品牌名可继续做正式商标、公司名等检索；本整理按“AsterHand”执行，未代表法律层面的商标可用性检索。
 3. 仅推送源码/文档/确认有权分发的原创建模素材；不要推送本地 `target/`、`settings.toml`、`apis.toml`、`.sayhand`、`.asterhand`、日志或含真实 Key 的 Release ZIP。

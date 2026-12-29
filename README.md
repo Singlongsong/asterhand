@@ -274,7 +274,7 @@ Chat 思考参数格式：reasoning_effort
 ```powershell
 # 建议把 CARGO_HOME 放在用户目录之外，避免依赖源码绝对路径带入用户名到二进制/调试信息
 $env:CARGO_HOME = "D:\cargo-home"
-git clone https://github.com/YOUR_GITHUB_USERNAME/asterhand.git
+git clone https://github.com/Singlongsong/asterhand.git
 cd asterhand
 cargo build --release
 # 生成 target\release\sayhand.exe；同时有 src\bin\terminal.rs 构建的 terminal.exe 作为终端包装
@@ -283,7 +283,7 @@ cargo build --release
 发布时维护者可设置自己的仓库地址（用于设置窗「隐私」按钮）：
 
 ```powershell
-$env:ASTERHAND_REPOSITORY = "https://github.com/YOUR_GITHUB_USERNAME/asterhand"
+$env:ASTERHAND_REPOSITORY = "https://github.com/Singlongsong/asterhand"
 cargo build --release
 ```
 

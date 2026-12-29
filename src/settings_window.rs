@@ -36,7 +36,7 @@ use windows62::core::{Interface, PCWSTR as OldPcwstr, PWSTR as OldPwstr};
 /// Fork-specific privacy information never points at the upstream author's repository.
 const REPOSITORY: &str = match option_env!("ASTERHAND_REPOSITORY") {
     Some(url) => url,
-    None => "https://github.com/YOUR_GITHUB_USERNAME/asterhand",
+    None => "https://github.com/Singlongsong/asterhand",
 };
 
 /// Inside, in pixels at 100 % scaling and with text of the usual size.
