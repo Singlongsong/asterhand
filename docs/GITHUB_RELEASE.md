@@ -77,7 +77,7 @@ Tag 推荐：`v0.3.0`（轻量 tag 或 annotated 均可）。上传源码 ZIP、
 - **Separate speech API** — configure OpenAI Audio Transcriptions or Chat Completions Audio independently from the visual model.
 - **One-click model discovery** — `GET /models`, common response shapes, choose from a dropdown or type the model ID manually.
 - **Configurable thinking effort, off by default** — `none/low/medium/high` for Responses native `reasoning.effort`; Chat supports `reasoning_effort`, `enable_thinking`, `thinking.type`, or omitting the field. Default `none` favours direct screenshot recognition and action.
-- **Migration safety** — old self-hosted SayHand-fork profiles and encrypted keys remain readable; legacy Bailian-only entries become ordinary editable custom profiles. Built-in Bailian is no longer required or bundled.
+- **Migration safety** — old self-hosted SayHand-fork profiles and encrypted keys remain readable; legacy provider-only entries become ordinary editable custom profiles. No provider or key is bundled.
 - **Licensing & security housekeeping** — unchanged upstream MIT text, NOTICE, CHANGELOG, third-party licence inventory, stronger `.gitignore`, public-release audit.
 
 ## Install

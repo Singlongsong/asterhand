@@ -27,7 +27,7 @@
 - 新增 `NOTICE.md`：上游仓库/作者、独立品牌声明、继承代码与新增修改范围、继承美术素材说明。
 - 新增 `CHANGELOG.md`：区分上游基线、前 Fork 开发历史、0.3.0 本分支功能。
 - README 首屏、区别表、致谢、许可证章节均明确“基于 Lenfaa/SayHand 二次开发”“非官方、无背书”。
-- 将上游原 README 英/中文归档到 `docs/upstream/`，不把原作者文字冒充新作；旧阿里云专用适配说明标记为历史归档 `docs/history/`。
+- 将上游原 README 英/中文归档到 `docs/upstream/`，不把原作者文字冒充新作；早期服务商专用说明不再保留在当前文档中。
 
 ### 2.2 品牌独立化
 
@@ -48,7 +48,7 @@
 
 - **未删除任何核心功能**，原有屏幕捕获/跟踪、动作执行、语音链路、提示词、历史、预算、设置/引导、官方兼容路径均保留。
 - 自定义 API 管理与多模型：保留并重新验证；配置/密钥隔离、添加、编辑、删除、使用、默认、`GET /models` 一键模型列表。
-- 阿里云百炼：当前设计是**移除内置百炼专用入口**，保留其作为普通自定义 Responses / Chat Audio 的完整接入能力；`docs/history/THIRD_PARTY_API_0.2.md` 保留早期内置适配记录。此为用户前序明确要求的“删内置、语音也自定义”，不是本次擅自移除核心功能。
+- 第三方服务：不再内置或按厂商宣传；任何兼容视觉/语音服务均可通过通用自定义 Responses / Chat Audio 接入，原功能路径保留。
 - 思考强度 `none/low/medium/high`、Responses 原生字段、Chat 四种线格式、默认关闭均保留；错误提示追加了 WebView 启动阶段诊断上下文，不改变业务协议。
 - 所有其他自定义服务商同样无内置、无捆绑 Key。
 
@@ -70,7 +70,6 @@
 │  ├─ GITHUB_RELEASE.md         # 仓库名/简介/Topics/Release标题/说明/首页文案
 │  ├─ PUBLICATION_AUDIT.md       # 本报告
 │  ├─ images/                    # 新原创图标/新运行截图
-│  ├─ history/                   # 早期阿里云专用阶段归档
 │  └─ upstream/                  # 原作者 README 归档
 ├─ src/                         # Rust 源码
 ├─ tools/                       # 许可证/图标生成器、上游缺省许可文件（带来源和固定提交）
@@ -145,6 +144,7 @@
 - 全屏自动隐藏功能提交后：新增 `displays::tests::only_a_window_covering_the_monitor_is_fullscreen`、`ball::tests::fullscreen_standby_yields_to_voice_and_typing` 均通过，`displays` 6、`config` 14、`ball` 11（2 ignored，既有桌面测试）、`settings_window` 6 均通过；实际运行验证待机球在全屏前台窗口时隐藏、回到普通窗口后恢复，并在隐藏状态下模拟按住语音键时自动显现（为免上传合成静音录音，在松开前结束该测试进程并重启）。全量复跑为 **473 passed，19 failed，4 ignored**：除上述 18 个缺失夹具外，上游 `listener::tests::a_session_that_watches` 出现已有计时竞态（偶发未收到 `session.close`）；隔离连续运行 3 次为通过/通过/失败，2 次通过，不涉及本次全屏检测或球渲染代码。
 - 真实 UI 验证：最终二进制的标题栏 `AsterHand`、新星芒图标、窗口类 `asterhand settings`、设置页完整渲染、API 管理列表及“思考强度”下拉界面均已实际运行并截图到 `docs/images/`。为公开截图测试时临时将真实配置备份替换为脱敏演示配置（*.example.test、演示模型名）；结束后已恢复真实 `settings.toml`/`apis.toml` 并核对 SHA-256 与操作前一致。未调用任何付费模型接口。
 - 未联网消耗任何用户 API 额度；模型请求仅在本地 mock/隔离测试路径验证。
+- 2026-12-30 优化轮：`replay` 8（含严格预算的驱逐测试）、`accounts` 5、`settings_window` 6、`displays` 6 通过；`autostart` 的真实写入往返测试因当前自动化会话禁止子进程写 HKCU 而标记 ignored（在普通桌面会话可手动运行）。发布版 `autostart status` 已对真实注册表验证关闭/开启两种状态读取，并在测试后删除临时项；GUI 截图确认首页显示“开机自启动”分段开关。主进程更新前基线约 WS 230 MB / Private 303 MB，新版启动后约 WS 146–148 MB / Private 184–185 MB；这是运行采样，不是所有机器或负载下的保证。
 
 ## 6. 尚未解决 / 正式发布前需要你确认的事项
 

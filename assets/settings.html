@@ -213,7 +213,7 @@ const WORDS = {
   zh: {
     plan: "ChatGPT 订阅", aliyun: "阿里云百炼", switchPlan: "更换账号或工作区", next: "继续", skip: "跳过", start: "开始", back: "返回", done: "完成", cancel: "取消", later: "稍后",
     connect: "连接", connecting: "正在连接…", connected: "已连接", connectTitle: "连接账号", getKey: "获取 API Key", paste: "粘贴", privacy: "隐私", browser: "在浏览器中继续", plango: "使用 ChatGPT 继续", planok: "已连接 ChatGPT 订阅", usage: "管理用量", swap: "更换 API Key", cut: "断开连接", out: "退出登录", balance: "余额",
-    model: "模型", speed: "速度", normal: "普通", quick: "快速", pointer: "鼠标速度", slow: "慢", fast: "快", language: "语言", prefs: "偏好", account: "账号", reset: "恢复默认", resetSure: "恢复默认设置？", restore: "恢复", restored: "已恢复", agent: "让 AI 帮你改", copied: "已复制",
+    model: "模型", autostart: "开机自启动", autostartOn: "开启", speed: "速度", normal: "普通", quick: "快速", pointer: "鼠标速度", slow: "慢", fast: "快", language: "语言", prefs: "偏好", account: "账号", reset: "恢复默认", resetSure: "恢复默认设置？", restore: "恢复", restored: "已恢复", agent: "让 AI 帮你改", copied: "已复制",
     mic: "麦克风", mics: "系统默认", nomic: "没有麦克风", quiet: "没有声音", way: "说话方式", key: "按住说话", open: "直接说话", hot: "快捷键", press: "按下想用的键", badkey: "这个键不能用", hears: "语音识别", off: "关闭",
     tryKey: (k) => ["按住 ", k, " 说话"], tryOpen: "直接说话", add: "添加", drop: "删除", clearPrefs: "清空偏好", clearLog: "清空使用记录", sureP: "清空偏好？", sureL: "清空使用记录？", clear: "清空", cleared: "已清空",
     // what can be added with one press: on the button, and as it is written down; … is for the user to fill in
@@ -222,7 +222,7 @@ const WORDS = {
   en: {
     plan: "ChatGPT plan", aliyun: "Alibaba Bailian", switchPlan: "Switch account or workspace", next: "Continue", skip: "Skip", start: "Start", back: "Back", done: "Done", cancel: "Cancel", later: "Later",
     connect: "Connect", connecting: "Connecting…", connected: "Connected", connectTitle: "Connect an account", getKey: "Get an API key", paste: "Paste", privacy: "Privacy", browser: "Continue in your browser", plango: "Continue with ChatGPT", planok: "ChatGPT plan connected", usage: "Manage usage", swap: "Change API key", cut: "Disconnect", out: "Sign out", balance: "Balance",
-    model: "Model", speed: "Speed", normal: "Normal", quick: "Fast", pointer: "Pointer speed", slow: "Slow", fast: "Fast", language: "Language", prefs: "Preferences", account: "Account", reset: "Restore defaults", resetSure: "Restore defaults?", restore: "Restore", restored: "Restored", agent: "Let your AI change it", copied: "Copied",
+    model: "Model", autostart: "Start with Windows", autostartOn: "On", speed: "Speed", normal: "Normal", quick: "Fast", pointer: "Pointer speed", slow: "Slow", fast: "Fast", language: "Language", prefs: "Preferences", account: "Account", reset: "Restore defaults", resetSure: "Restore defaults?", restore: "Restore", restored: "Restored", agent: "Let your AI change it", copied: "Copied",
     mic: "Microphone", mics: "System default", nomic: "No microphone", quiet: "No sound", way: "How to talk", key: "Hold to talk", open: "Just talk", hot: "Shortcut", press: "Press a key", badkey: "This key can’t be used", hears: "Speech recognition", off: "Off",
     tryKey: (k) => ["Hold ", k, " and talk"], tryOpen: "Just talk", add: "Add", drop: "Delete", clearPrefs: "Clear preferences", clearLog: "Clear history", sureP: "Clear preferences?", sureL: "Clear history?", clear: "Clear", cleared: "Cleared",
     ideas: [["Take more initiative", "Take more initiative"], ["Talk less", "Talk less"], ["Ask me first", "Ask me before you do anything"], ["Teach me", "Teach me how, do not do it for me"], ["Browser: …", "Use … as my browser"]],
@@ -634,6 +634,7 @@ const PAGES = {
     el("div", { class: "said", role: "status" }, view.said && el("span", {}, view.said)),
     el("div", { class: "rows close", style: "margin-top:4px" },
       state.rows.filter((r) => r.id !== "pointer").map(choice), ...(state.use === "aliyun" || state.use === "custom" ? [] : [choice(ways())]), hotkey(), micRow(), state.rows.filter((r) => r.id === "pointer").map(choice),
+      choice({ id: "autostart", name: "autostart", value: state.autostart ? "on" : "off", options: [["off", "off"], ["on", "autostartOn"]] }),
       state.prefs && el("button", { class: "row", id: "prefs", onclick: () => move({ page: "prefs" }) }, el("span", {}, w("prefs")), el("span", { class: "note" }, state.prefs.lines.length || ""), icon("more")),
       ...(state.use === "custom" ? [] : [el("button", { class: "row", id: "account", onclick: () => move({ page: "account", look: state.use }) }, el("span", {}, w("account")), el("span", { class: "note" }, gpt() ? (state.acc[state.gpt] ? name(state.gpt) : w("connect")) : state.use === "aliyun" ? (state.acc.aliyun ? name("aliyun") : w("connect")) : state.acc.deepseek ? w("connected") : w("connect")), icon("more"))]),
       el("button", { class: "row", id: "apis", onclick: openApis }, el("span", {}, "API 管理"), el("span", { class: "note", style: "max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, state.use === "custom" ? state.apiModel : "多模型切换"), icon("more")),

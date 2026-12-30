@@ -15,7 +15,7 @@ AsterHand 的版本线与原作者 Lenfaa 的 SayHand 发布线独立；下列�
 
 ### 自定义模型与协议
 
-- 移除所有内置服务商/内置百炼入口；全新安装不生成任何内置 API，所有服务均为用户配置。
+- 移除所有内置服务商入口；全新安装不生成任何内置 API，所有服务均为用户配置。
 - 新增 API 管理器：独立配置的名称、Base URL、Model ID、Responses/Chat Completions 协议、DPAPI 密钥槽、能力报告；支持添加、编辑、删除、使用、设为默认及重启持久化。
 - 新增 Chat Completions 视觉/工具适配：图片 Data URI、现代 `tools/tool_calls`、SSE 工具参数分片还原、多轮 assistant/tool 回传、非流式 JSON 回退。
 - 自定义 API 的 Responses 请求不发送官方账号专有扩展；按所选协议实际发送标准请求。
@@ -25,18 +25,21 @@ AsterHand 的版本线与原作者 Lenfaa 的 SayHand 发布线独立；下列�
 
 - 主视觉与语音后端完全解耦：语音自己的 Base URL、API Key、Model ID、协议；删光视觉 API 不影响语音。
 - 支持 OpenAI Audio Transcriptions multipart WAV 与 Chat Completions Audio（内联 WAV Data URL）。
-- 旧百炼/旧配置自动迁移为普通可删除的 visual profile + 通用 Chat Audio 语音；旧内置账号代码只保留兼容路径，不再出现在主界面。
+- 旧配置自动迁移为普通可删除的 visual profile + 通用 Chat Audio 语音；旧内置账号代码只保留兼容路径，不再出现在主界面。
 
 ### 思考强度
 
 - 每个视觉 API 新增持久化思考强度 `none`（默认，关闭）/ `low` / `medium` / `high`，同时写入 `effort` 与 `think`，主步骤和首步规划一致，适合“只识别画面、直接操作”。
 - Responses：原生 `reasoning.effort`。
-- Chat：可选默认 `reasoning_effort`（包含关闭时的 `"none"`）、Qwen/DashScope `enable_thinking: false|true`、`thinking.type: disabled|enabled`、或不发送（不保证关闭）。
+- Chat：可选默认 `reasoning_effort`（包含关闭时的 `"none"`）、`enable_thinking: false|true`、`thinking.type: disabled|enabled`、或不发送（不保证关闭）。
 - 能力探测与真实传输使用配置值；变更强度使旧报告失效。界面明确告知二值格式没有级别、`omit` 不保证关闭及服务端可能忽略字段的边界。
 
 ### 质量、文档与发布工程
 
 - 新增全屏自动隐藏：其他应用全屏且 AsterHand 处于待机时隐藏悬浮球，退出全屏自动恢复；隐藏状态下语音输入/转写、文字输入框、执行任务或确认会立即显现，回到待机后重新隐藏。`[screen] auto_hide_fullscreen` 默认开启可关闭。
+- 内存优化：屏幕“刚才一闪而过”的回放缓存上限从 96 MB 降至 32 MB；单个时刻超过预算时也会丢弃，保证上限真实生效。内存紧张时可在设置中把 `[model] film = false` 完全关闭该可选缓存。
+- 新增「开机自启动」开关（设置首页，默认关闭）：仅操作当前用户 HKCU Run 注册表项，直接启动当前可执行文件，无需管理员权限。
+- GitHub/README 改为协议与能力介绍，不再按云服务商做示例或宣传；移除过时历史适配文档，`film` 设置说明同步更新。
 - 新增/扩充单元、隔离 DPAPI 集成、真实 loopback HTTP 测试；见 README 与发布检查报告。
 - `tools/third_party.py` 覆盖运行时与构建期 Cargo 依赖并从安装包原样提取许可证正文；生成 `THIRD-PARTY-LICENSES.txt`。
 - 强化 `.gitignore` 与 GitHub issue 模板；清理私有/个人路径文档，新增 GitHub 发布文案与审计记录。
@@ -56,7 +59,7 @@ AsterHand 的版本线与原作者 Lenfaa 的 SayHand 发布线独立；下列�
 - `0a4ae17` 使 API 与语音完全自定义；加入 `/models` 一键获取及旧配置迁移。
 - `7a45fb5` 明确旧配置迁移兼容边界。
 - `b65a6a8` 加入每 API 思考强度，默认关闭，并覆盖四种 Chat 参数格式；仍使用旧品牌与旧数据目录。
-- 之前 `3ed8c60` 加入内置阿里云百炼适配；该方案后来被上述纯自定义架构取代，相关历史文档归档于 `docs/history/THIRD_PARTY_API_0.2.md`。
+- 早期曾尝试内置第三方服务适配，该方案后来被上述纯自定义架构完全取代；Git 历史保留该探索记录，当前文档不再按服务商展开。
 
 ## 上游基线
 

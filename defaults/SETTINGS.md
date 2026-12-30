@@ -45,6 +45,8 @@ Defaults are in brackets.
 
 - `language` (`"auto"`): the language of the interface and of what it writes to the user. `auto` follows Windows, `zh`, `en`.
 
+Starting with Windows is a switch on the first page of the settings window, not a line in this file. It adds or removes only the per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\AsterHand` entry for the current executable and is off by default.
+
 ### [memory]
 
 Preferences and history are kept on this PC only, in `%USERPROFILE%\.asterhand`.
@@ -56,7 +58,7 @@ Preferences and history are kept on this PC only, in `%USERPROFILE%\.asterhand`.
 - `provider` (`"openai"`): which model works. `openai`, `deepseek`, or the name of a custom `[provider.<name>]`.
 - `session` (true): keep one conversation going. false: every request explains everything anew, slower and more expensive.
 - `quick` (GPT false, DeepSeek true): open apps with a separate request without a screenshot, about 0.5 s faster.
-- `film` (true): the model may look at what appeared and vanished a moment ago. Kept in memory only, up to 96 MB.
+- `film` (true): the model may look at what appeared and vanished a moment ago. Kept in memory only, now capped at 32 MB (was 96 MB). Set to `false` to save more memory and skip this replay cache entirely.
 - `max_parallel` (GPT 1, DeepSeek 3): how many requests may run at once while the user is speaking.
 - `hedge_ms` (2500): when a request shows no activity for so many milliseconds, send another one and take the quicker answer.
 

@@ -34,6 +34,7 @@ AsterHand 是一个用 Rust 编写的 Windows 桌面语音/文字操作 Agent。
 - **只看屏幕的电脑操作 Agent**：截图 → 模型返回结构化 `act` 工具调用 → 执行点击、拖动、滚动、打字、热键、打开程序等；不依赖浏览器插件，不读取控件树。
 - **可中断、可观察**：执行时有独立指针覆盖层、停止按钮和任务名；用户动一下鼠标/键盘即可暂停，之后可继续。
 - **全屏自动隐藏**：待机小球在其他应用全屏（F11、无边框全屏、游戏/视频）时自动隐藏，退出全屏后恢复；全屏隐藏状态下开始语音说话/转写、打开文字输入、执行任务或需要确认时立即自动显现，待机后再次隐藏。可在 `[screen] auto_hide_fullscreen` 关闭（默认开启）。
+- **开机自启动开关**：设置首页「开机自启动」默认关闭，开启后只为当前 Windows 用户写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\AsterHand`，指向当前 `sayhand.exe`，无需管理员权限，不改系统服务或计划任务；关闭即删除该项。
 - **自定义视觉/操作 API**：在「API 管理」中自行填写名称、API Base URL、API Key、Model ID，选择 OpenAI Responses 或 Chat Completions 协议；没有硬编码服务商列表。
 - **多配置持久化**：添加、编辑、删除、使用、设为默认、随时切换多个 API 与模型；每个配置有独立 DPAPI 密钥槽。
 - **真实能力探测**：不是只测连通性。两轮请求验证图片理解、工具调用、SSE 流式、嵌套结构化操作和工具结果回传；不兼容时给出逐项原因。
@@ -55,10 +56,9 @@ AsterHand 是一个用 Rust 编写的 Windows 桌面语音/文字操作 Agent。
 |---|---|---|
 | 项目身份 | SayHand / Lenfaa | 独立品牌 AsterHand；**非官方**，保留完整 MIT 署名 |
 | 模型入口 | 内置 OpenAI / DeepSeek / ChatGPT 订阅体验 | 保留官方后端兼容路径；主产品入口为纯用户自定义 API |
-| 阿里云百炼 | 上游没有 | 本分支早期加过内置适配，后已移除；现在百炼与其它兼容服务一样由用户自行添加（Responses 或 Chat Audio） |
 | 多模型管理 | 修改配置/切换官方账号 | 图形化添加、编辑、删除、默认、临时切换多个 API；独立 `[provider.<id>]` 与 DPAPI 槽 |
 | Chat 适配 | 原生主要使用 Responses | 新写 Chat Completions → Responses 事件适配：图片 Data URI、工具调用、分片流、多轮工具结果 |
-| 语音识别 | 固定 OpenAI/DeepSeek（以及早期分支的百炼） | 可自定义独立视觉无关的语音 API，支持 Whisper 风格转写与 Chat Audio |
+| 语音识别 | 固定内置选项 | 可自定义独立视觉无关的语音 API，支持 Whisper 风格转写与 Chat Audio |
 | 模型发现 | 手工填模型 ID | `GET /models` 一键拉取、下拉选择 |
 | 思考控制 | 上游配置项仅部分账号/协议生效 | API 编辑页可配强度与 Chat 线格式，默认关闭且探测验证字段 |
 | 品牌资源 | 原始 SayHand 名称与图标 | AsterHand 名称、新原创图标、独立数据目录；允许只读回退旧 SayHand 数据 |
@@ -74,7 +74,7 @@ AsterHand 是一个用 Rust 编写的 Windows 桌面语音/文字操作 Agent。
 
 ### AsterHand 新增或修改（本项目贡献）
 
-- `src/apis.rs`：API 配置存储、DPAPI 隔离、增删改查、默认/激活、独立语音配置、模型列表、真实能力探测、上游/百炼配置迁移。
+- `src/apis.rs`：API 配置存储、DPAPI 隔离、增删改查、默认/激活、独立语音配置、模型列表、真实能力探测、旧配置迁移。
 - `src/chat.rs`：通用 Chat Completions 兼容适配层。
 - `src/config.rs`、`src/conversation.rs`、`src/vision.rs`、`src/transcriber.rs`、`src/settings_window.rs` 等对接改动。
 - `assets/settings.html`：独立 API 管理/编辑/语音/模型选择/思考强度界面。
@@ -142,22 +142,6 @@ Model ID：deepseek-chat
 Chat 思考参数格式：reasoning_effort
 ```
 
-**阿里云百炼作为普通自定义服务（不内置）**
-
-```text
-主视觉 API：
-  Base URL：https://dashscope.aliyuncs.com/compatible-mode/v1
-  Model ID：例如 qwen3.8-flash（以你的可用模型列表为准）
-  协议：OpenAI Responses API
-  思考强度：关闭
-
-独立语音识别 API（可选）：
-  Base URL：https://dashscope.aliyuncs.com/compatible-mode/v1
-  Model ID：qwen3-asr-flash
-  协议：Chat Completions Audio
-  Key：该语音 API 自己的 Key
-```
-
 **本地无 Key 的 OpenAI 兼容服务**：只有本机回环 `127.0.0.1`、`localhost`、`[::1]` 可使用明文 `http://`；远程必须 HTTPS。无鉴权本地服务可不填 Key（获取模型时可匿名；保存主 API 仍以界面校验为准）。
 
 ### 4. 编辑、删除与切换
@@ -175,7 +159,7 @@ Chat 思考参数格式：reasoning_effort
 | 协议 | 实际请求 | 适合 |
 |---|---|---|
 | `transcriptions` / OpenAI Audio Transcriptions | `POST {Base}/audio/transcriptions`，multipart `file=speech.wav` + `model`，解析 `text` | Whisper 类兼容端点 |
-| `chat_audio` / Chat Completions Audio | `POST {Base}/chat/completions`，`messages[].content[].type=input_audio`，WAV base64 Data URL，解析 `choices[].message.content` | 支持 Chat 内联音频的模型，如 `qwen3-asr-flash` |
+| `chat_audio` / Chat Completions Audio | `POST {Base}/chat/completions`，`messages[].content[].type=input_audio`，WAV base64 Data URL，解析 `choices[].message.content` | 支持 Chat 内联音频的兼容语音模型 |
 
 语音页同样可一键获取模型并手选。语音 API Key 保存在独立 `ASTERHAND_SPEECH_API_KEY.dat`，**不读取主模型的 URL/Key**；切换或删除所有视觉 API 不影响已保存语音。未配置语音时仅使用文字输入或桌面观看仍可工作。
 
@@ -314,11 +298,11 @@ cargo test --release apis::tests:: -- --test-threads=1
 
 **Q：为什么全新安装后一个 API 都没有？是不是坏了？**
 
-A：不是。AsterHand 不内置任何服务商；先在 API 管理自行添加。原来的内置百炼已移除，百炼可按上文示例作为普通 Responses/Chat Audio 配置接入。
+A：不是。AsterHand 不内置任何服务商，也没有捆绑 Key；先在 API 管理自行添加自己的兼容端点、模型与密钥。
 
 **Q：升级后为什么有一个「已迁移的 API」？我能删吗？**
 
-A：它只是旧版本保留连接的兼容迁移结果，已没有内置地位，可以删除。若全新安装则不会出现。它会写入普通 `provider.<id>` 与 `api="responses"`，不依赖百炼专用运行路径。
+A：它只是旧版本保留连接的兼容迁移结果，已没有内置地位，可以删除。若全新安装则不会出现。它会写入普通 `provider.<id>` 与 `api="responses"`，与其它自定义 Responses 配置一样管理。
 
 **Q：每次截图都要重新设置思考强度吗？**
 
@@ -326,7 +310,7 @@ A：不用。每个 API 的强度保存后用于每次请求及首步规划；�
 
 **Q：关闭思考了为什么模型还是表现得很慢/返回 reasoning？**
 
-A：先确认模型/中转是否支持并遵守对应字段。Responses 可能忽略 `reasoning.effort:"none"`；Chat 要选对格式（OpenAI 风格、Qwen `enable_thinking`、`thinking.type`）。用抓包/中转日志检查实际请求体，能力探测也会校验发送字段。协议/服务端强制推理无法由客户端保证绕过。
+A：先确认模型/中转是否支持并遵守对应字段。Responses 可能忽略 `reasoning.effort:"none"`；Chat 要选对格式（OpenAI 风格 `reasoning_effort`、`enable_thinking`、`thinking.type`）。用抓包/中转日志检查实际请求体，能力探测也会校验发送字段。协议/服务端强制推理无法由客户端保证绕过。
 
 **Q：一键获取模型失败怎么办？**
 
@@ -336,7 +320,7 @@ A：该功能依赖 `GET {Base URL}/models` 返回 OpenAI 风格数据；HTTP �
 
 A：`/models` 只验证连通与列表；电脑操作还需要真实视觉、工具调用、流式、结构化参数和多轮工具回传。以五项报告为准，选择支持视觉 function calling 的模型与完整保留请求的中转。
 
-**Q：支持哪些服务商？OpenRouter/硅基流动/火山/DeepSeek/OpenAI/百炼/中转站能用吗？**
+**Q：支持哪些服务商或中转站？**
 
 A：代码不写死服务商列表；只要端点与模型实际兼容 Responses 或 Chat Completions（或语音两协议）即可添加。是否能用由该服务与你账号实测报告决定，README 不承诺所有模型兼容。
 
@@ -359,7 +343,7 @@ A：贴出 AsterHand 版本、Windows 版本、协议类型、模型 ID（可脱
 完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 - **v0.3.0（AsterHand 首个公开独立版本）**：独立品牌与原创图标；纯自定义 API 管理；Responses + Chat Completions 完整视觉工具适配；独立自定义语音 API（Transcriptions / Chat Audio）；主模型与语音一键拉取模型列表；可配思考强度并默认关闭；DPAPI 隔离、兼容迁移、真实能力探测、文档与许可证整理。
-- **前 Fork 开发阶段（上游 v0.2.0 基线上）**：先加入百炼原生适配，再升级多自定义 API 管理，随后按设计移除内置百炼入口并将视觉/语音统一为自定义；这些历史保留在 Git 与 `docs/history/`，不属于上游 Lenfaa 发布内容。
+- **前 Fork 开发阶段（上游 v0.2.0 基线上）**：先探索过内置第三方服务，再升级多自定义 API 管理，最终将视觉/语音统一为纯自定义；这些历史保留在 Git，不属于上游 Lenfaa 发布内容。
 
 ---
 
@@ -367,7 +351,7 @@ A：贴出 AsterHand 版本、Windows 版本、协议类型、模型 ID（可脱
 
 - **原作者 [Lenfaa](https://github.com/Lenfaa)** 设计并开发了上游 [SayHand](https://github.com/Lenfaa/SayHand)：桌面视觉 Agent 的核心理念、Windows 交互实现、动作执行器、捕获/跟踪/标注、提示词、设置体验与大量测试均源自上游。没有上游作者的 MIT 开源工作，就没有这个分支。
 - 感谢 Rust 社区与所有开源 crate、OpenH264、Opus、WebView2/Windows 生态的维护者；许可证集合见 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt)。
-- OpenAI、DeepSeek、阿里云百炼、OpenRouter、硅基流动、火山引擎等名称属于各自权利人；提及仅用于说明可自行接入的兼容服务类型，不表示赞助或背书。
+- OpenAI、DeepSeek 等名称属于各自权利人；提及仅用于说明可自行接入的兼容服务类型，不表示赞助或背书。
 - 上游原始英文/中文 README 归档于 [`docs/upstream/`](docs/upstream/) 供溯源；当前安装说明以本 README 为准。
 
 ---

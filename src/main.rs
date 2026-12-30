@@ -11,6 +11,7 @@ mod app;
 mod apis;
 mod audio;
 mod auth;
+mod autostart;
 mod ball;
 mod bench;
 mod capture;
@@ -567,6 +568,19 @@ fn main() -> Result<()> {
 async fn command(mut args: Args) -> Result<()> {
     if args.flag("--help") || args.flag("-h") {
         println!("{HELP}");
+        return Ok(());
+    }
+    if args.rest.first().is_some_and(|a| a == "autostart") {
+        match args.rest.get(1).map(String::as_str) {
+            Some("on") => autostart::set(true)?,
+            Some("off") => autostart::set(false)?,
+            Some("status") | None => {}
+            Some(other) => bail!("未知 autostart 参数：{other}（可用 on | off | status）"),
+        }
+        println!("{}", if autostart::enabled() { "开机自启动：已开启" } else { "开机自启动：已关闭" });
+        if autostart::enabled() {
+            println!("{}", autostart::command()?);
+        }
         return Ok(());
     }
     disable_quick_edit();

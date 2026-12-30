@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 /// How far back it goes, and how much memory it may take.
 pub const MEMORY: Duration = Duration::from_secs(20);
-const BYTES: usize = 96 << 20;
+/// Pixel snapshots for "what came and went" are a bounded convenience cache, not live screen state. 32 MiB keeps the
+/// useful recent history while cutting the previous worst-case reservation by two thirds on memory-tight Windows PCs.
+pub const BYTES: usize = 32 << 20;
 /// What comes and goes within this time counts as one moment.
 const EVERY: Duration = Duration::from_millis(100);
 /// A look that is gone again after this time is part of a movement. Of a square that keeps moving one look is kept in every `RARELY`, or a
@@ -85,7 +87,7 @@ impl Replay {
         if !m.squares.is_empty() {
             self.moments.push_back(m);
         }
-        while self.moments.len() > 1 && (self.bytes > BYTES || self.moments.front().is_some_and(|m| now - m.until > MEMORY)) {
+        while !self.moments.is_empty() && (self.bytes > BYTES || self.moments.len() > 1 && self.moments.front().is_some_and(|m| now - m.until > MEMORY)) {
             let old = self.moments.pop_front().expect("there are several");
             self.bytes -= old.squares.iter().map(|s| s.1.len()).sum::<usize>();
             self.cut = Some(old.until);
@@ -416,8 +418,9 @@ mod tests {
         }
         let all: Vec<_> = all.iter().map(|(t, b)| (*t, &b[..])).collect();
         let (r, now, t0) = screens(&all);
-        assert_eq!(r.reaches(t0), t0, "it still knows the beginning");
-        assert!(r.bytes < 60 << 20, "{}", r.bytes);
+        // The smaller hard budget may forget the beginning of heavy constant motion, but never exceeds its budget.
+        assert!(r.reaches(t0) > t0, "oldest moments were evicted to make room for recent ones");
+        assert!(r.bytes <= BYTES, "{} bytes must fit the {BYTES}-byte budget", r.bytes);
         let find = |leave: &dyn Fn(usize) -> bool| r.passing(&now, ALL, t0 + ms(2000), true, leave);
         assert_eq!(find(&|k| k < 220), [[896, 768, 1280, 896]]);
         let l = r.looks(&now, [900, 800, 1250, 880], t0, t0 + ms(10_000));

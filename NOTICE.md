@@ -49,7 +49,7 @@ AsterHand 是一个独立维护的开源二次开发项目。本文件用于明�
 | 新原创图标 | `assets/icon.ico`、`assets/icon-off.ico`、`docs/images/asterhand-logo.png` 由本项目 `tools/make_brand_icons.py` 以 Pillow 几何绘制生成，不采样或修改上游图标像素 |
 | 许可证与发布工程 | 完善 `tools/third_party.py`（覆盖构建依赖并加说明）、生成 `THIRD-PARTY-LICENSES.txt`、发布文档与安全扫描 |
 
-**关于阿里云百炼**：本分支早期确实加入过内置百炼适配（历史见 Git 与 `docs/history/`）；当前版本已按产品设计移除内置百炼入口，不再内置任何服务商或 Key。百炼仍可作为普通自定义 Responses / Chat Audio 服务接入；这不改变上游原版的功能范围。
+**关于第三方模型服务**：本分支早期探索过内置第三方服务适配（仅保留于 Git 历史）；当前版本不再内置任何服务商或 Key，全部由用户自行添加兼容 API。任何兼容服务仍可作为普通自定义 Responses / Chat Audio 接入；这不改变上游原版的功能范围。
 
 ## 5. 第三方组件
 

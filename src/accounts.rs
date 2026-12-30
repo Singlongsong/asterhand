@@ -270,6 +270,7 @@ impl Accounts {
             "acc": {"deepseek": has.deepseek, "plan": has.plan, "api": has.api, "aliyun": false, "custom": matches!(cfg.provider.api, Api::Responses | Api::Chat) && cfg.key(&cfg.provider.key_env).is_ok()},
             "apiModel": if matches!(cfg.provider.api, Api::Responses | Api::Chat) { cfg.provider.model.clone() } else { String::new() },
             "lang": cfg.lang().name(),
+            "autostart": crate::autostart::enabled(),
             "rows": rows,
             "talk": {
                 "mode": if now.live.is_empty() { "key" } else { "open" },
@@ -312,6 +313,13 @@ impl Accounts {
     }
 
     pub fn set(&self, id: &str, value: &str) -> Result<()> {
+        if id == "autostart" {
+            return match value {
+                "on" | "true" => crate::autostart::set(true),
+                "off" | "false" => crate::autostart::set(false),
+                _ => Err(anyhow!("开机自启动开关只能是 on 或 off")),
+            };
+        }
         if id == "gpt" && let Some(who) = Who::named(value).filter(|w| *w != Who::DeepSeek) {
             return self.write(self.switch(who));
         }
