@@ -19,7 +19,7 @@ use std::time::Duration;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{CoTaskMemPWSTR, CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler, WebMessageReceivedEventHandler, take_pwstr};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, CreateSolidBrush, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
 use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -43,9 +43,50 @@ const REPOSITORY: &str = match option_env!("ASTERHAND_REPOSITORY") {
 const SIZE: (f32, f32) = (440.0, 672.0);
 /// Where the ball is on the last page of the first steps: its middle, and how wide its picture is. The same numbers stand in the page.
 const BALL: ((f32, f32), f32) = ((220.0, 226.0), 264.0);
-/// Colors as Windows wants them: blue, green, red.
-const PAGE: u32 = 0xFDFCFC;
-const TITLE: u32 = 0x716764;
+/// Colors as Windows wants them: blue, green, red (#F5F5F7 light / #0B0B0F dark).
+const PAGE: u32 = 0xF7F5F5;
+const TITLE: u32 = 0x736E6E;
+const BORDER: u32 = 0xEAE5E5;
+const DARK_PAGE: u32 = 0x0F0B0B;
+const DARK_TITLE: u32 = 0xA69E98;
+const DARK_BORDER: u32 = 0x2E2C2C;
+
+fn theme_file() -> Option<std::path::PathBuf> {
+    Some(std::path::Path::new(&std::env::var_os("LOCALAPPDATA")?).join("SayHand").join("window").join("theme.txt"))
+}
+
+fn load_theme() -> String {
+    let raw = theme_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    match raw.trim() {
+        "light" => "light".into(),
+        "dark" => "dark".into(),
+        _ => "auto".into(),
+    }
+}
+
+fn save_theme(mode: &str) {
+    let mode = match mode {
+        "light" | "dark" => mode,
+        _ => "auto",
+    };
+    if let Some(path) = theme_file() {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, mode);
+    }
+}
+
+fn apply_chrome(hwnd: HWND, dark: bool) {
+    let immersive: i32 = if dark { 1 } else { 0 };
+    let (caption, title, border) = if dark { (DARK_PAGE, DARK_TITLE, DARK_BORDER) } else { (PAGE, TITLE, BORDER) };
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const immersive).cast(), size_of::<i32>() as u32);
+        for (what, color) in [(DWMWA_CAPTION_COLOR, caption), (DWMWA_TEXT_COLOR, title), (DWMWA_BORDER_COLOR, border)] {
+            let _ = DwmSetWindowAttribute(hwnd, what, (&raw const color).cast(), size_of::<u32>() as u32);
+        }
+    }
+}
 
 /// Something for the page has arrived from another thread.
 const NEWS: u32 = WM_APP + 1;
@@ -538,6 +579,18 @@ impl Window {
                     }
                 }
             }
+            "theme" => {
+                let mode = s("mode");
+                if matches!(mode, "auto" | "light" | "dark") {
+                    save_theme(mode);
+                }
+                let dark = m["dark"].as_bool().unwrap_or(mode == "dark");
+                apply_chrome(self.hwnd, dark);
+                if let Ok(c) = self.controller.cast::<ICoreWebView2Controller2>() {
+                    let bg = if dark { COREWEBVIEW2_COLOR { A: 255, R: 11, G: 11, B: 15 } } else { COREWEBVIEW2_COLOR { A: 255, R: 245, G: 245, B: 247 } };
+                    let _ = unsafe { c.SetDefaultBackgroundColor(bg) };
+                }
+            }
             "finish" => {
                 self.finish();
                 let _ = unsafe { PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
@@ -603,6 +656,7 @@ fn state_of(app: &App, mics: &[String]) -> Value {
     let mut s = app.accounts().state(mics);
     s["first"] = app.guiding().into();
     s["page"] = (*WANTED.lock().unwrap()).into();
+    s["theme"] = load_theme().into();
     s
 }
 
@@ -723,12 +777,11 @@ fn frame() -> Result<HWND> {
             hIcon: tray::icon(tray::COLORED, 0).unwrap_or_default(),
             ..Default::default()
         });
+        let dark = load_theme() == "dark";
         let (r, _) = place(on, k, k)?;
         let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("AsterHand"), STYLE, r.left, r.top, r.right - r.left, r.bottom - r.top, None, None, Some(module.into()), None)?;
-        // as white as the page. Windows 10 does not know these, and keeps its own colors
-        for (what, color) in [(DWMWA_CAPTION_COLOR, PAGE), (DWMWA_TEXT_COLOR, TITLE), (DWMWA_BORDER_COLOR, 0xEAE7E6)] {
-            let _ = DwmSetWindowAttribute(hwnd, what, (&raw const color).cast(), size_of::<u32>() as u32);
-        }
+        // match the Apple solid canvas (#F5F5F7 light / #0B0B0F dark). Windows 10 ignores unsupported attributes
+        apply_chrome(hwnd, dark);
         if let Some(i) = tray::icon(tray::COLORED, GetSystemMetrics(SM_CXSMICON)) {
             SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(i.0 as isize)));
         }
@@ -843,7 +896,8 @@ fn page(hwnd: HWND) -> Result<(ICoreWebView2Controller, ICoreWebView2)> {
     unsafe {
         let web = controller.CoreWebView2()?;
         if let Ok(c) = controller.cast::<ICoreWebView2Controller2>() {
-            c.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 255, R: 252, G: 252, B: 253 })?;
+            let bg = if load_theme() == "dark" { COREWEBVIEW2_COLOR { A: 255, R: 11, G: 11, B: 15 } } else { COREWEBVIEW2_COLOR { A: 255, R: 245, G: 245, B: 247 } };
+            c.SetDefaultBackgroundColor(bg)?;
         }
         // nothing in it reminds of a browser
         let s = web.Settings()?;

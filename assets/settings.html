@@ -7,110 +7,573 @@
 <!-- The inside of the settings window. src/settings_window.rs puts the pictures in and shows it; nothing here is loaded from the network.
      The page keeps no settings: it draws what the program tells it (state) and sends back what was pressed (tell). -->
 <style>
-:root{--bg:#fcfcfd;--ink:#22252d;--sub:#646771;--line:#e6e7ea;--soft:#f1f2f4;--btn:#2c303a;--bad:#b3261e;--out:cubic-bezier(.22,.9,.28,1);--spring:cubic-bezier(.3,1.35,.45,1)}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0;overflow:hidden;background:var(--bg)}
-body{font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;font-size:15px;line-height:1.6;color:var(--ink);user-select:none;cursor:default}
-button,input{font:inherit;color:inherit}
+:root{
+  /* Apple Solid Surfaces */
+  --bg:#f5f5f7;
+  --surface:#ffffff;
+  --surface-subtle:#f9f9fb;
+  --ink:#1d1d1f;
+  --sub:#6e6e73;
+  --muted:#8e8e93;
+  --hairline:rgba(60,60,67,.09);
+  --hairline-strong:rgba(60,60,67,.15);
+  --fill:rgba(118,118,128,.11);
+  --fill-hover:rgba(118,118,128,.17);
+  --fill-press:rgba(118,118,128,.23);
+  /* Apple Semantic Accents */
+  --accent:#007aff;
+  --accent-hover:#0066dc;
+  --accent-press:#0055ba;
+  --accent-soft:rgba(0,122,255,.11);
+  --accent-ring:rgba(0,122,255,.28);
+  --green:#34c759;
+  --green-ink:#1a7a36;
+  --green-soft:rgba(52,199,89,.13);
+  --red:#ff3b30;
+  --red-ink:#c92a22;
+  --red-soft:rgba(255,59,48,.11);
+  /* Apple True Crystal Liquid Glass Optical Tokens */
+  --glass-bg:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.07) 50%,rgba(255,255,255,.17) 100%);
+  --glass-bg-strong:linear-gradient(180deg,rgba(255,255,255,.42) 0%,rgba(248,250,255,.24) 100%);
+  --glass-shadow:
+    0 18px 42px rgba(15,23,42,.16),
+    0 4px 12px rgba(15,23,42,.08),
+    0 0 0 .5px rgba(0,0,0,.10),
+    inset 0 1.5px 1px rgba(255,255,255,.96),
+    inset 0 -1.5px 2px rgba(255,255,255,.72),
+    inset 1.5px 0 2px rgba(255,255,255,.55),
+    inset -1.5px 0 2px rgba(255,255,255,.55);
+  --glass-pill-bg:linear-gradient(180deg,rgba(255,255,255,.64) 0%,rgba(244,248,255,.36) 55%,rgba(255,255,255,.54) 100%);
+  --glass-pill-shadow:
+    0 4px 14px rgba(15,23,42,.11),
+    0 .5px 1.5px rgba(0,0,0,.09),
+    inset 0 1.5px 1px rgba(255,255,255,.98),
+    inset 0 -1px 1.5px rgba(255,255,255,.55);
+  --card-shadow:0 0 0 .5px rgba(0,0,0,.048),0 1px 2px rgba(0,0,0,.028),0 6px 18px rgba(15,23,42,.032);
+  /* Motion */
+  --out:cubic-bezier(.22,.9,.28,1);
+  --spring:cubic-bezier(.32,1.22,.44,1);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0b0b0f;
+  --surface:#1c1c1e;
+  --surface-subtle:#242428;
+  --ink:#f5f5f7;
+  --sub:#98989d;
+  --muted:#6e6e73;
+  --hairline:rgba(255,255,255,.085);
+  --hairline-strong:rgba(255,255,255,.15);
+  --fill:rgba(120,120,128,.26);
+  --fill-hover:rgba(120,120,128,.36);
+  --fill-press:rgba(120,120,128,.46);
+  --accent:#0a84ff;
+  --accent-hover:#2e96ff;
+  --accent-press:#006ee6;
+  --accent-soft:rgba(10,132,255,.22);
+  --accent-ring:rgba(10,132,255,.36);
+  --green:#30d158;
+  --green-ink:#5be37d;
+  --green-soft:rgba(48,209,88,.20);
+  --red:#ff453a;
+  --red-ink:#ff6961;
+  --red-soft:rgba(255,69,58,.20);
+  --glass-bg:linear-gradient(180deg,rgba(255,255,255,.13) 0%,rgba(28,28,34,.20) 52%,rgba(255,255,255,.08) 100%);
+  --glass-bg-strong:linear-gradient(180deg,rgba(48,48,54,.68) 0%,rgba(28,28,34,.52) 100%);
+  --glass-shadow:
+    0 22px 52px rgba(0,0,0,.62),
+    0 6px 16px rgba(0,0,0,.42),
+    0 0 0 .5px rgba(255,255,255,.13),
+    inset 0 1.5px 1px rgba(255,255,255,.44),
+    inset 0 -1.5px 2px rgba(255,255,255,.18),
+    inset 1.5px 0 2px rgba(255,255,255,.18),
+    inset -1.5px 0 2px rgba(255,255,255,.18);
+  --glass-pill-bg:linear-gradient(180deg,rgba(255,255,255,.24) 0%,rgba(255,255,255,.10) 55%,rgba(255,255,255,.17) 100%);
+  --glass-pill-shadow:
+    0 4px 14px rgba(0,0,0,.38),
+    0 .5px 1.5px rgba(255,255,255,.14),
+    inset 0 1.5px 1px rgba(255,255,255,.46),
+    inset 0 -1px 1.5px rgba(255,255,255,.14);
+  --card-shadow:0 0 0 .5px rgba(255,255,255,.075),0 10px 28px rgba(0,0,0,.40),inset 0 .5px 0 rgba(255,255,255,.07);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);-webkit-font-smoothing:antialiased}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","PingFang SC","Microsoft YaHei UI",sans-serif;
+  font-size:14.5px;line-height:1.5;color:var(--ink);user-select:none;cursor:default;
+}
+button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;text-align:left;cursor:default}
 :focus{outline:none}
-:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
-h1{margin:0;font-size:28px;line-height:1.35;font-weight:400}
-main{position:relative;height:100%;display:flex;flex-direction:column;padding:0 36px 28px}
-main>header{height:44px;flex:none;margin:0 -14px;display:flex;justify-content:space-between}
-main>header .txt{padding:0 14px}
-main.in>:not(header){animation:in .42s var(--out) backwards}
-main.in>:nth-child(3){animation-delay:.04s}
-main.in>:nth-child(n+4){animation-delay:.08s}
-main.back>:not(header){--from:-18px}
-@keyframes in{from{opacity:0;transform:translateX(var(--from,18px))}}
-/* the ball stays while the pages change, and goes to where the next one wants it */
-#ball{position:absolute;left:50%;top:0;width:200px;height:200px;margin-left:-100px;pointer-events:none;transition:transform .7s var(--out),opacity .3s;--v:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px}
+h1{margin:0;font-size:26px;line-height:1.22;font-weight:700;letter-spacing:-.025em;color:var(--ink)}
+
+/* Main Shell */
+main{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden}
+main.in .stage{animation:page-in .34s var(--out) backwards}
+main.back .stage{--from:-14px}
+@keyframes page-in{from{opacity:0;transform:translateX(var(--from,14px))}}
+
+/* Scrollable Stage — cards glide cleanly beneath floating glass chrome */
+.stage{
+  flex:1;min-height:0;display:flex;flex-direction:column;
+  overflow-y:auto;overflow-x:hidden;
+  padding:18px 18px 24px;
+  scrollbar-width:none;
+}
+.stage::-webkit-scrollbar{display:none}
+.stage.with-dock{padding-bottom:98px}
+.stage.with-top{padding-top:68px}
+.stage.with-action{padding-bottom:96px}
+.stage.fixed{overflow:hidden;padding:16px 20px 20px}
+.stage.fixed.with-top{padding-top:60px}
+
+/* True Multi-Layer Progressive Blur (顶部渐进模糊)
+   Drive leaf <i> opacity via --pb (NEVER opacity on .pblur-top itself) so Chromium never isolates backdrop-filter. */
+.pblur-top{
+  position:absolute;left:0;right:0;top:0;height:82px;pointer-events:none;z-index:9;
+  --pb:1;
+}
+.pblur-top.tall{height:92px}
+.pblur-top i{position:absolute;inset:0;pointer-events:none;opacity:var(--pb);transition:opacity .16s linear}
+.pblur-top i:nth-child(1){
+  backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 82%,transparent 100%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 82%,transparent 100%);
+}
+.pblur-top i:nth-child(2){
+  backdrop-filter:blur(3.5px);-webkit-backdrop-filter:blur(3.5px);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 66%,transparent 90%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 66%,transparent 90%);
+}
+.pblur-top i:nth-child(3){
+  backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 50%,transparent 76%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 50%,transparent 76%);
+}
+.pblur-top i:nth-child(4){
+  backdrop-filter:blur(13px) saturate(135%);-webkit-backdrop-filter:blur(13px) saturate(135%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 34%,transparent 62%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 34%,transparent 62%);
+}
+.pblur-top i:nth-child(5){
+  backdrop-filter:blur(22px) saturate(155%);-webkit-backdrop-filter:blur(22px) saturate(155%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 20%,transparent 46%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 20%,transparent 46%);
+}
+.pblur-top i:nth-child(6){
+  backdrop-filter:blur(34px) saturate(170%);-webkit-backdrop-filter:blur(34px) saturate(170%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 8%,transparent 30%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 8%,transparent 30%);
+}
+.pblur-top::after{
+  content:"";position:absolute;inset:0;opacity:var(--pb);transition:opacity .16s linear;
+  background:linear-gradient(to bottom,rgba(245,245,247,.74) 0%,rgba(245,245,247,.30) 46%,rgba(245,245,247,0) 100%);
+}
+
+.pblur-bottom{
+  position:absolute;left:0;right:0;bottom:0;height:86px;pointer-events:none;z-index:8;
+}
+.pblur-bottom i{position:absolute;inset:0;pointer-events:none}
+.pblur-bottom i:nth-child(1){
+  backdrop-filter:blur(1.2px);-webkit-backdrop-filter:blur(1.2px);
+  mask-image:linear-gradient(to top,#000 0%,#000 64%,transparent 100%);
+  -webkit-mask-image:linear-gradient(to top,#000 0%,#000 64%,transparent 100%);
+}
+.pblur-bottom i:nth-child(2){
+  backdrop-filter:blur(3.5px);-webkit-backdrop-filter:blur(3.5px);
+  mask-image:linear-gradient(to top,#000 0%,#000 40%,transparent 74%);
+  -webkit-mask-image:linear-gradient(to top,#000 0%,#000 40%,transparent 74%);
+}
+.pblur-bottom i:nth-child(3){
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  mask-image:linear-gradient(to top,#000 0%,#000 18%,transparent 48%);
+  -webkit-mask-image:linear-gradient(to top,#000 0%,#000 18%,transparent 48%);
+}
+.pblur-bottom::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(to top,rgba(245,245,247,.66) 0%,rgba(245,245,247,.20) 44%,rgba(245,245,247,0) 100%);
+}
+
+/* True Crystal Liquid Glass Material: real optical edge warping + RGB chromatic dispersion + prismatic rim */
+.glass{
+  position:relative;
+  background:var(--glass-bg);
+  backdrop-filter:blur(1.6px) saturate(190%) contrast(1.04) brightness(1.03);
+  -webkit-backdrop-filter:blur(1.6px) saturate(190%) contrast(1.04) brightness(1.03);
+  box-shadow:var(--glass-shadow);
+  isolation:isolate;
+}
+.glass.lg-dock{backdrop-filter:url(#lg-dock) blur(1.8px) saturate(195%) contrast(1.04) brightness(1.03);-webkit-backdrop-filter:url(#lg-dock) blur(1.8px) saturate(195%) contrast(1.04) brightness(1.03)}
+.glass.lg-action{backdrop-filter:url(#lg-action) blur(1.8px) saturate(195%) contrast(1.04) brightness(1.03);-webkit-backdrop-filter:url(#lg-action) blur(1.8px) saturate(195%) contrast(1.04) brightness(1.03)}
+.glass.lg-orb{backdrop-filter:url(#lg-orb) blur(1.4px) saturate(190%) contrast(1.04) brightness(1.03);-webkit-backdrop-filter:url(#lg-orb) blur(1.4px) saturate(190%) contrast(1.04) brightness(1.03)}
+.glass.lg-pill{backdrop-filter:url(#lg-pill) blur(1.6px) saturate(190%) contrast(1.04) brightness(1.03);-webkit-backdrop-filter:url(#lg-pill) blur(1.6px) saturate(190%) contrast(1.04) brightness(1.03)}
+.glass::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;padding:1.25px;pointer-events:none;z-index:2;
+  background:linear-gradient(148deg,
+    rgba(255,255,255,.98) 0%,
+    rgba(255,255,255,.45) 24%,
+    rgba(130,200,255,.52) 48%,
+    rgba(235,170,255,.42) 68%,
+    rgba(255,255,255,.92) 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+.glass::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(110px circle at var(--gx,50%) var(--gy,10%),rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 68%),
+    linear-gradient(180deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,0) 34%,rgba(255,255,255,.12) 100%);
+}
+.glass>*{position:relative;z-index:1}
+
+/* Floating Top Navigation Chrome */
+.top-bar{
+  position:absolute;top:12px;left:16px;right:16px;height:40px;z-index:12;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  pointer-events:none;
+}
+.top-bar>*{pointer-events:auto}
+.glass-orb{
+  width:38px;height:38px;border-radius:999px;display:grid;place-items:center;
+  color:var(--ink);flex:none;
+  transition:transform .16s var(--out),background .18s,box-shadow .18s;
+}
+.glass-orb:hover{background:var(--glass-bg-strong);color:var(--accent)}
+.glass-orb:active{transform:scale(.91)}
+.top-title{
+  height:36px;padding:0 16px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:600;letter-spacing:-.01em;color:var(--ink);
+  max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.glass-chip{
+  height:36px;padding:0 14px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  font-size:13.5px;font-weight:500;color:var(--sub);
+  transition:transform .16s var(--out),color .15s,background .15s;
+}
+.glass-chip:hover{color:var(--ink);background:var(--glass-bg-strong)}
+.glass-chip:active{transform:scale(.94)}
+
+/* Floating Liquid Glass Bottom Tab Bar (悬浮底栏) */
+.dock-wrap{
+  position:absolute;left:0;right:0;bottom:14px;z-index:15;
+  display:flex;justify-content:center;pointer-events:none;
+  padding:0 18px;
+}
+.dock{
+  position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;
+  width:100%;max-width:348px;height:60px;padding:5px;
+  border-radius:999px;pointer-events:auto;
+}
+.dock-pill{
+  position:absolute;top:5px;left:5px;height:48px;border-radius:999px;
+  background:var(--glass-pill-bg);
+  box-shadow:var(--glass-pill-shadow);
+  transition:transform .38s var(--spring),width .32s var(--out);
+  pointer-events:none;
+}
+.dock-btn{
+  position:relative;z-index:1;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  border-radius:999px;color:#2c2c2e;
+  font-size:11px;font-weight:650;letter-spacing:-.01em;
+  text-shadow:0 1px 6px rgba(255,255,255,.85);
+  transition:color .2s,transform .14s var(--out);
+}
+.dock-btn:hover{color:var(--ink)}
+.dock-btn:active{transform:scale(.93)}
+.dock-btn[aria-current="page"]{color:var(--accent)}
+.dock-btn svg{transition:transform .24s var(--spring)}
+.dock-btn[aria-current="page"] svg{transform:translateY(-.5px) scale(1.04)}
+.dock-dot{
+  position:absolute;top:6px;right:calc(50% - 19px);
+  width:6px;height:6px;border-radius:50%;
+  background:var(--green);box-shadow:0 0 0 2px rgba(255,255,255,.94);
+}
+.dock-count{
+  position:absolute;top:4px;right:calc(50% - 22px);
+  min-width:15px;height:15px;padding:0 4px;border-radius:999px;
+  background:var(--accent);color:#fff;font-size:9.5px;font-weight:700;
+  display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,122,255,.35),0 0 0 1.5px rgba(255,255,255,.9);
+}
+
+/* Floating Liquid Glass Bottom Action Bar (Editors & Onboarding) */
+.action-dock-wrap{
+  position:absolute;left:16px;right:16px;bottom:14px;z-index:15;
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  pointer-events:none;
+}
+.action-dock{
+  width:100%;padding:6px;border-radius:999px;
+  display:flex;align-items:center;gap:7px;pointer-events:auto;
+}
+.action-dock .go{min-height:42px;border-radius:999px;font-size:14px;font-weight:600;flex:1;padding:0 12px;white-space:nowrap}
+
+/* Floating Liquid Glass Status Toast (Dynamic Island Style) */
+.toast{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:20;
+  height:34px;padding:0 14px 0 11px;border-radius:999px;
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;
+  pointer-events:none;animation:toast-in .32s var(--spring);
+}
+.toast::before{
+  content:"";width:7px;height:7px;border-radius:50%;
+  background:var(--green);box-shadow:0 0 8px rgba(52,199,89,.55);
+}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,-10px) scale(.92)}}
+
+/* The Ball — stays across pages and glides smoothly */
+#ball{
+  position:absolute;left:50%;top:0;width:200px;height:200px;margin-left:-100px;
+  pointer-events:none;z-index:5;
+  transition:transform .68s var(--out),opacity .28s;--v:0;
+}
+#ball.scrolling{transition:opacity .12s linear}
 #ball i{position:absolute;inset:0;background:0 0/100%}
 #ball .b{background-image:url({{ball}})}
 #ball .l{background-image:url({{light}});opacity:calc(var(--v)*.9);transition:opacity .12s}
 #ball .p{background-image:url({{pen}});transition:transform .12s}
-#ball .halo{inset:12px 20px 28px 12px;border-radius:50%;background:conic-gradient(from 40deg,#cdd6f6,#eadcf3,#fbe6d8,#dfeaf6,#cdd6f6);filter:blur(14px);opacity:calc(var(--v)*1.1);transform:scale(calc(1 + var(--v)*.42));transition:transform .12s linear,opacity .12s linear}
-#ball .ring{inset:18px 26px 34px 18px;border-radius:50%;border:1.5px solid var(--ink);opacity:0}
+#ball .halo{
+  inset:12px 20px 28px 12px;border-radius:50%;
+  background:conic-gradient(from 40deg,#b7d2ff,#d6c8ff,#ffd6e5,#bfe9ff,#b7d2ff);
+  filter:blur(16px);opacity:calc(var(--v)*1.1);
+  transform:scale(calc(1 + var(--v)*.42));transition:transform .12s linear,opacity .12s linear;
+}
+#ball .ring{inset:18px 26px 34px 18px;border-radius:50%;border:1.5px solid var(--accent);opacity:0}
 #ball.tap .p{animation:tap .46s var(--out)}
 #ball.tap .l{animation:lit .7s ease-out}
 #ball.tap .ring{animation:ring .6s ease-out}
 @keyframes tap{30%{transform:translate(7%,7%)}58%{transform:translate(-1.5%,-1.5%) scale(.97)}}
 @keyframes lit{30%{opacity:0}58%{opacity:1}}
-@keyframes ring{0%,40%{opacity:0;transform:scale(.96)}50%{opacity:.28}100%{opacity:0;transform:scale(1.32)}}
-.said{height:24px;margin-top:-2px;text-align:center;font-size:14px;color:var(--sub);flex:none}
-.said span{display:inline-flex;align-items:center;gap:6px;animation:up .32s var(--out)}
-@keyframes up{from{opacity:0;transform:translateY(6px)}}
-.rows{border-top:1px solid var(--line);flex:none}
-.rows.many{overflow:hidden auto;flex:0 1 auto;min-height:56px;scrollbar-width:thin;scrollbar-color:#d5d7dc transparent}
-.row{position:relative;display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:6px 0;border-bottom:1px solid var(--line);font-size:16px}
+@keyframes ring{0%,40%{opacity:0;transform:scale(.96)}50%{opacity:.34}100%{opacity:0;transform:scale(1.34)}}
+
+/* Home Hero Card (Solid White + Subtle Top Highlight) */
+.hero-card{
+  position:relative;border-radius:24px;background:var(--surface);
+  box-shadow:var(--card-shadow);
+  padding:96px 18px 18px;margin-bottom:12px;
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  overflow:hidden;flex:none;
+}
+.hero-card::before{
+  content:"";position:absolute;left:50%;top:-26px;width:190px;height:120px;margin-left:-95px;
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(0,122,255,.10) 0%,rgba(94,92,230,.05) 45%,transparent 75%);
+  pointer-events:none;
+}
+.hero-name{font-size:19px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
+.hero-pill{
+  margin-top:8px;height:30px;padding:0 12px;border-radius:999px;
+  background:var(--bg);border:1px solid rgba(0,0,0,.05);
+  display:inline-flex;align-items:center;gap:7px;max-width:100%;
+  font-size:12.5px;font-weight:500;color:var(--sub);
+  transition:background .16s,transform .14s var(--out),border-color .16s;
+}
+.hero-pill:hover{background:#ececf0;color:var(--ink);border-color:rgba(0,0,0,.08)}
+.hero-pill:active{transform:scale(.96)}
+.hero-pill .dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--green);box-shadow:0 0 0 2.5px var(--green-soft)}
+.hero-pill .dot.off{background:var(--muted);box-shadow:none}
+.hero-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Section Headers & Solid Grouped Cards (Apple Settings Style) */
+.sec-label{
+  padding:0 12px 7px;margin-top:14px;
+  font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--sub);
+  display:flex;align-items:center;justify-content:space-between;flex:none;
+}
+.sec-label:first-child{margin-top:0}
+.card{
+  background:var(--surface);border-radius:20px;box-shadow:var(--card-shadow);
+  overflow:hidden;flex:none;
+}
+.card.pad{padding:14px 16px}
+.card.many{overflow-y:auto;flex:0 1 auto;min-height:56px;scrollbar-width:thin;scrollbar-color:#d2d2d7 transparent}
+
+/* Rows inside Grouped Cards */
+.row{
+  position:relative;display:flex;align-items:center;gap:12px;width:100%;
+  min-height:52px;padding:8px 16px;font-size:14.5px;
+  background:transparent;transition:background .15s;
+}
+.row+.row::after{
+  content:"";position:absolute;left:16px;right:0;top:0;height:.5px;
+  background:var(--hairline);pointer-events:none;
+}
+.row.has-ico+.row.has-ico::after{left:56px}
 .row>*{position:relative}
-.rows.close .row{min-height:48px;padding:3px 0}
-.close .seg{height:40px}
-.close .thumb{height:34px}
-.close .seg:active .thumb{height:32px}
-.row.dim>*{opacity:.32}
+.row.dim>*{opacity:.36}
 .row>:first-child{flex:none}
-.row .fill{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .note{flex:1;min-width:0;text-align:right;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button.row::before{content:"";position:absolute;inset:3px -14px;border-radius:12px;background:var(--soft);opacity:0;transition:opacity .25s}
-button.row:hover::before{opacity:.6}
-button.row:active::before{opacity:1;background:#e6e8ec;transition:none}
-button.row:active>*{transform:scale(.985)}
+.row .fill{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.row .note{flex:1;min-width:0;text-align:right;color:var(--sub);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.row:hover{background:rgba(0,0,0,.025)}
+button.row:active{background:rgba(0,0,0,.055)}
+button.row:active>*{transform:scale(.99)}
+
+/* Apple Tinted Squircle Row Icons */
+.row-ico{
+  width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
+  flex:none;color:#fff;
+}
+.row-ico.blue{background:linear-gradient(180deg,#2d95ff,#007aff)}
+.row-ico.indigo{background:linear-gradient(180deg,#706ef2,#5856d6)}
+.row-ico.green{background:linear-gradient(180deg,#4cd964,#28bd4f)}
+.row-ico.orange{background:linear-gradient(180deg,#ffaa2c,#ff9500)}
+.row-ico.teal{background:linear-gradient(180deg,#45c8f5,#1ca8dc)}
+.row-ico.slate{background:linear-gradient(180deg,#8e8e93,#636366)}
+.row-ico.pink{background:linear-gradient(180deg,#ff5c8a,#ff2d55)}
+
 .tick path{stroke-dasharray:20;stroke-dashoffset:0}
 .new .tick path{animation:tick .34s .06s var(--out) backwards}
 @keyframes tick{from{stroke-dashoffset:20}}
-/* chosen is dark, so that nobody has to look twice */
-.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:95px;height:44px;padding:3px;border-radius:13px;background:var(--soft)}
-.seg button{position:relative;z-index:1;text-align:center;border-radius:10px;font-size:15px;color:var(--sub);transition:color .2s,transform .12s}
+
+/* Apple Segmented Control (Recessed Track + Floating Pure White Pill Thumb) */
+.seg{
+  position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:78px;
+  height:34px;padding:3px;border-radius:999px;background:var(--fill);flex:none;
+}
+.seg.wide{grid-auto-columns:96px;height:38px}
+.seg.tri{grid-auto-columns:56px}
+.seg button{
+  position:relative;z-index:1;text-align:center;border-radius:999px;
+  font-size:13px;font-weight:500;color:var(--sub);
+  transition:color .2s,transform .12s;
+}
+.seg.wide button{font-size:14px}
+.seg.tri button{font-size:12.5px}
 .seg button:hover{color:var(--ink)}
-.seg button:active{transform:scale(.94)}
-.seg button[aria-pressed=true]{color:#fff}
-.thumb{position:absolute;top:3px;left:3px;width:95px;height:38px;border-radius:10px;background:var(--btn);box-shadow:0 2px 6px rgba(20,24,34,.2);transition:transform .34s var(--spring)}
-.seg:active .thumb{height:36px;top:4px}
-.go{width:100%;min-height:52px;border-radius:14px;background:var(--btn);color:#fff;font-size:16px;text-align:center;transition:background .2s,transform .12s;flex:none}
-.go:hover{background:#3a3f4b}
-.go:active{transform:scale(.975);background:#1c1f27}
-.go:disabled{background:var(--soft);color:var(--sub);transform:none}
-.go.plain{background:var(--soft);color:var(--ink)}
-.txt{min-height:44px;color:var(--sub);font-size:14px;transition:color .15s,transform .12s}
-.txt:hover{color:var(--ink)}
+.seg button:active{transform:scale(.95)}
+.seg button[aria-pressed=true]{color:var(--ink);font-weight:600}
+.thumb{
+  position:absolute;top:3px;left:3px;width:78px;height:28px;border-radius:999px;
+  background:#ffffff;
+  box-shadow:0 2px 6px rgba(0,0,0,.11),0 .5px 1.5px rgba(0,0,0,.07);
+  transition:transform .34s var(--spring);
+}
+.seg.wide .thumb{width:96px;height:32px}
+.seg.tri .thumb{width:56px}
+.seg:active .thumb{transform-origin:center}
+
+/* Apple Native iOS/macOS Pill Toggle Switch */
+.switch{
+  position:relative;width:48px;height:28px;border-radius:999px;flex:none;
+  background:rgba(120,120,128,.22);padding:2px;
+  transition:background .24s var(--out);
+}
+.switch[aria-checked="true"]{background:var(--green)}
+.switch i{
+  display:block;width:24px;height:24px;border-radius:50%;background:#ffffff;
+  box-shadow:0 2px 5px rgba(0,0,0,.16),0 .5px 1px rgba(0,0,0,.08);
+  transition:transform .28s var(--spring),width .16s;
+}
+.switch[aria-checked="true"] i{transform:translateX(20px)}
+.switch:active i{width:27px}
+.switch[aria-checked="true"]:active i{transform:translateX(17px)}
+
+/* Primary & Secondary Pill Buttons */
+.go{
+  width:100%;min-height:48px;border-radius:999px;
+  background:linear-gradient(180deg,#1a88ff 0%,#007aff 100%);
+  color:#fff;font-size:15px;font-weight:600;text-align:center;
+  box-shadow:0 6px 16px rgba(0,122,255,.26),inset 0 1px 0 rgba(255,255,255,.32);
+  transition:transform .14s var(--out),filter .16s,box-shadow .16s;flex:none;
+}
+.go:hover{filter:brightness(1.04);box-shadow:0 8px 20px rgba(0,122,255,.32),inset 0 1px 0 rgba(255,255,255,.36)}
+.go:active{transform:scale(.975);filter:brightness(.95)}
+.go:disabled{background:var(--fill);color:var(--muted);box-shadow:none;filter:none;transform:none}
+.go.plain{
+  background:rgba(255,255,255,.86);color:var(--ink);
+  box-shadow:0 1px 3px rgba(0,0,0,.07),0 0 0 .5px rgba(0,0,0,.06),inset 0 1px 0 #fff;
+}
+.go.plain:hover{background:#ffffff;filter:none;box-shadow:0 3px 10px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.07)}
+.go.plain:disabled{background:var(--fill);color:var(--muted);box-shadow:none}
+
+.txt{
+  min-height:36px;padding:0 10px;border-radius:999px;color:var(--sub);
+  font-size:13.5px;font-weight:500;display:inline-flex;align-items:center;
+  transition:color .15s,background .15s,transform .12s;
+}
+.txt:hover{color:var(--ink);background:rgba(0,0,0,.045)}
 .txt:active{transform:scale(.95)}
-.txt.sure{color:var(--ink);font-weight:600}
-.ico{width:44px;height:44px;display:grid;place-items:center;color:var(--sub);transition:color .15s,transform .12s}
-.ico:hover{color:var(--ink)}
+.txt.sure{color:var(--red-ink);font-weight:600;background:var(--red-soft)}
+.txt.blue{color:var(--accent)}
+.ico{width:34px;height:34px;border-radius:999px;display:grid;place-items:center;color:var(--sub);transition:color .15s,background .15s,transform .12s}
+.ico:hover{color:var(--ink);background:rgba(0,0,0,.05)}
 .ico:active{transform:scale(.88)}
-.foot{display:flex;align-items:center;gap:22px;margin:auto 0 -16px}
-.low{display:flex;justify-content:space-between;margin:auto 0 -16px}
-.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}
+
+/* Utility Footer Row */
+.util-bar{
+  margin-top:14px;padding:6px 10px;border-radius:16px;
+  display:flex;align-items:center;gap:8px;flex:none;
+}
+.util-bar.confirming{
+  background:var(--surface);box-shadow:var(--card-shadow);padding:8px 12px;
+}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
 .end{margin-top:auto}
 .center{text-align:center}
-.field{display:flex;align-items:center;height:52px;margin-top:28px;padding-left:16px;border-radius:14px;background:var(--soft);flex:none}
-.field input{flex:1;min-width:0;height:44px;border:0;background:none;user-select:text;cursor:text}
-.field button{min-height:44px;padding:0 18px}
-.field:focus-within{box-shadow:0 0 0 1.5px var(--ink)}
-.bad{margin:12px 0 0;color:var(--bad);font-size:14px}
+
+/* Key / Text Field */
+.field{
+  display:flex;align-items:center;height:48px;margin-top:20px;padding:0 6px 0 16px;
+  border-radius:16px;background:var(--surface);box-shadow:var(--card-shadow);flex:none;
+  transition:box-shadow .18s;
+}
+.field input{flex:1;min-width:0;height:40px;border:0;background:none;user-select:text;cursor:text}
+.field button{min-height:34px;padding:0 14px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:600}
+.field button:hover{background:rgba(0,122,255,.18)}
+.field:focus-within{box-shadow:0 0 0 3px var(--accent-ring),var(--card-shadow)}
+.bad{margin:12px 0 0;color:var(--red-ink);font-size:13.5px}
 .field input:focus-visible{outline:none}
-input::placeholder{color:#7b7e88}
+input::placeholder,textarea::placeholder{color:var(--muted)}
 input::-ms-reveal{display:none}
-/* how loud it is */
-.bars{display:flex;gap:3px;align-items:center;height:18px}
-.bars i{width:3px;height:100%;border-radius:2px;background:var(--ink);transform:scaleY(.18);opacity:.22;transition:transform .1s,opacity .1s}
-/* the list of microphones lies above what comes below it */
-.pop{position:absolute;z-index:3;left:22px;right:22px;max-height:248px;overflow-y:auto;padding:6px;border-radius:16px;background:#fff;box-shadow:0 0 0 .5px rgba(24,28,38,.18),0 18px 46px rgba(24,28,38,.2);animation:pop .3s var(--spring);transform-origin:50% 0;scrollbar-width:thin;scrollbar-color:#d5d7dc transparent}
-.pop button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 14px;border-radius:11px;font-size:15px;transition:background .15s}
-.pop button:hover{background:var(--soft)}
-.pop button:active{background:#e3e5e9}
-@keyframes pop{from{opacity:0;transform:scale(.96) translateY(-6px)}}
-.veil{position:absolute;inset:0;z-index:2}
-.turn svg{transition:transform .25s var(--out)}
+
+/* Audio Equalizer Bars */
+.bars{display:flex;gap:3px;align-items:center;height:16px}
+.bars i{width:3px;height:100%;border-radius:2px;background:var(--accent);transform:scaleY(.18);opacity:.22;transition:transform .1s,opacity .1s}
+
+/* Floating Liquid Glass Microphone Popover */
+.pop{
+  position:absolute;z-index:25;left:18px;right:18px;max-height:248px;overflow-y:auto;
+  padding:6px;border-radius:22px;
+  background:linear-gradient(180deg,rgba(255,255,255,.44) 0%,rgba(248,250,255,.26) 100%);
+  backdrop-filter:url(#lg-pop) blur(5px) saturate(210%) contrast(1.04) brightness(1.04);
+  -webkit-backdrop-filter:url(#lg-pop) blur(5px) saturate(210%) contrast(1.04) brightness(1.04);
+  border:1px solid rgba(255,255,255,.94);
+  box-shadow:0 22px 54px rgba(15,23,42,.18),0 4px 16px rgba(15,23,42,.08),0 0 0 .5px rgba(0,0,0,.09),inset 0 1.5px 1px rgba(255,255,255,.98),inset 0 -1px 1px rgba(255,255,255,.6);
+  animation:pop .28s var(--spring);transform-origin:50% 0;scrollbar-width:thin;scrollbar-color:#d2d2d7 transparent;
+}
+.pop button{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 12px;
+  border-radius:13px;font-size:14px;font-weight:500;transition:background .14s;
+}
+.pop button:hover{background:rgba(0,0,0,.045)}
+.pop button:active{background:rgba(0,0,0,.08)}
+.pop button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+@keyframes pop{from{opacity:0;transform:scale(.95) translateY(-6px)}}
+.veil{position:absolute;inset:0;z-index:24;background:rgba(15,23,42,.06)}
+.turn svg{transition:transform .24s var(--out)}
 .turn.up svg{transform:rotate(180deg)}
-/* two ways to speak */
+
+/* Voice Mode Tiles (Onboarding) */
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:none}
-.tile{height:138px;border-radius:18px;background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding-bottom:16px;font-size:15px;transition:background .25s,color .25s,transform .14s}
-.tile:hover{background:#eaecef}
+.tile{
+  height:132px;border-radius:22px;background:var(--surface);box-shadow:var(--card-shadow);
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:12px;padding-bottom:16px;
+  font-size:14.5px;font-weight:600;color:var(--ink);
+  transition:background .22s,color .22s,transform .14s var(--out),box-shadow .22s;
+}
+.tile:hover{background:#fbfbfd;box-shadow:0 6px 20px rgba(15,23,42,.07),0 0 0 .5px rgba(0,0,0,.06)}
 .tile:active{transform:scale(.965)}
-.tile[aria-pressed=true]{background:var(--btn);color:#fff}
+.tile[aria-pressed=true]{
+  background:linear-gradient(180deg,#1a88ff 0%,#007aff 100%);color:#fff;
+  box-shadow:0 10px 24px rgba(0,122,255,.28),inset 0 1px 0 rgba(255,255,255,.32);
+}
 .tile svg{overflow:visible}
 .tile .cap{animation:cap 2.8s ease-in-out infinite}
 .tile .wave rect{transform-box:fill-box;transform-origin:center;animation:wave 1.1s ease-in-out infinite alternate}
@@ -118,92 +581,264 @@ input::-ms-reveal{display:none}
 @keyframes cap{0%,18%,82%,100%{transform:none}28%,72%{transform:translateY(4px)}}
 @keyframes wave{from{transform:scaleY(.35)}}
 @keyframes held{0%,22%,78%,100%{transform:scaleY(.2);opacity:.4}34%,58%{transform:scaleY(1)}46%,68%{transform:scaleY(.55)}}
-.keys{display:flex;gap:6px}
-.keys kbd{font:inherit;font-size:14px;min-width:38px;height:34px;padding:0 11px;display:grid;place-items:center;border-radius:9px;background:#fff;box-shadow:0 0 0 1px #d9dbe0,0 2px 0 #d0d2d8;transition:transform .12s,box-shadow .12s}
-button.row:active kbd,.keys.new kbd{transform:translateY(2px);box-shadow:0 0 0 1px #d9dbe0,0 0 0 #d0d2d8}
-.keys.new kbd{animation:key .4s var(--out)}
-@keyframes key{from{transform:translateY(2px);box-shadow:0 0 0 1px var(--ink),0 0 0 #d0d2d8}}
-.wait{color:var(--sub);animation:wait 1.3s ease-in-out infinite alternate}
-@keyframes wait{from{opacity:.45}}
-.dots{display:flex;gap:7px;justify-content:center;margin:18px 0 -8px;flex:none}
-.dots i{width:6px;height:6px;border-radius:3px;background:#d3d5da;transition:width .35s var(--out),background .35s}
-.dots i.on{width:18px;background:var(--ink)}
-/* what it should know about the user, one line each */
-.lines{flex:1;min-height:0;overflow-y:auto;margin-top:16px;border-top:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#d5d7dc transparent}
-.line{display:flex;align-items:center;gap:10px;min-height:50px;border-bottom:1px solid var(--line)}
-.line input{flex:1;min-width:0;height:44px;border:0;background:none;user-select:text;cursor:text;text-overflow:ellipsis}
+
+/* Apple Sculpted Keycap */
+.keys{display:flex;gap:5px}
+.keys kbd{
+  font:inherit;font-size:13px;font-weight:600;min-width:34px;height:30px;padding:0 10px;
+  display:grid;place-items:center;border-radius:9px;
+  background:linear-gradient(180deg,#ffffff 0%,#f5f5f7 100%);color:var(--ink);
+  box-shadow:0 0 0 .75px rgba(0,0,0,.12),0 1.5px 0 rgba(0,0,0,.09),inset 0 1px 0 #fff;
+  transition:transform .12s,box-shadow .12s;
+}
+button.row:active kbd,.keys.new kbd{transform:translateY(1.5px);box-shadow:0 0 0 .75px rgba(0,0,0,.12)}
+.keys.new kbd{animation:key .38s var(--out)}
+@keyframes key{from{transform:translateY(1.5px);box-shadow:0 0 0 2px var(--accent)}}
+.wait{
+  color:var(--accent);font-size:13.5px;font-weight:600;
+  padding:4px 10px;border-radius:999px;background:var(--accent-soft);
+  animation:wait 1.1s ease-in-out infinite alternate;
+}
+@keyframes wait{from{opacity:.55}}
+
+/* Onboarding Progress Dots */
+.dots{display:flex;gap:6px;justify-content:center;flex:none}
+.dots i{width:6px;height:6px;border-radius:999px;background:rgba(60,60,67,.22);transition:width .34s var(--out),background .3s}
+.dots i.on{width:20px;background:var(--accent)}
+
+/* Page Header (Large Apple Title) */
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 2px 6px;flex:none}
+.page-sub{margin:0 2px 14px;color:var(--sub);font-size:13px;line-height:1.5;flex:none}
+
+/* Preferences List */
+.lines{display:flex;flex-direction:column}
+.line{position:relative;display:flex;align-items:center;gap:8px;min-height:48px;padding:2px 10px 2px 16px}
+.line+.line::after{content:"";position:absolute;left:16px;right:0;top:0;height:.5px;background:var(--hairline)}
+.line input{flex:1;min-width:0;height:40px;border:0;background:none;font-size:14.5px;user-select:text;cursor:text;text-overflow:ellipsis}
 .line input:focus-visible{outline:none}
-.line:focus-within{border-color:var(--ink)}
-.line .ico{width:36px;height:36px;opacity:0}
+.line:focus-within{background:rgba(0,122,255,.03)}
+.line .ico{width:30px;height:30px;opacity:0}
 .line:hover .ico,.line:focus-within .ico,.line .ico:focus-visible{opacity:1}
-.line.fresh{animation:fresh .42s var(--spring)}
-@keyframes fresh{from{opacity:0;transform:translateY(10px)}}
-.ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;flex:none}
-.idea{height:36px;padding:0 14px;border-radius:18px;background:var(--soft);font-size:14px;transition:background .2s,transform .14s;animation:pop .3s var(--spring) backwards}
-.idea:hover{background:#e6e8ec}
+.line.fresh{animation:fresh .38s var(--spring)}
+@keyframes fresh{from{opacity:0;transform:translateY(8px)}}
+.ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;flex:none}
+.idea{
+  height:34px;padding:0 13px;border-radius:999px;
+  background:var(--surface);box-shadow:var(--card-shadow);
+  font-size:13px;font-weight:500;color:var(--ink);
+  transition:background .16s,transform .14s var(--out),color .15s;
+  animation:pop .28s var(--spring) backwards;
+}
+.idea:hover{background:var(--accent-soft);color:var(--accent)}
 .idea:active{transform:scale(.94)}
-.line.gone{animation:gone .24s ease-in forwards}
-@keyframes gone{to{opacity:0;transform:translateX(24px)}}
-@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
-@media (forced-colors:active){.thumb{border:2px solid Highlight}.go,.field,.tile{border:1px solid ButtonText}.tile[aria-pressed=true]{border-color:Highlight}}
-/* API manager: a scrollable list of provider cards and a compact editor that fit the same narrow window */
-.api-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px;flex:none}
-.api-head h1{font-size:25px}
-.api-wrap{flex:1;min-height:0;overflow-y:auto;margin:10px -10px 0;padding:0 10px 10px;scrollbar-width:thin;scrollbar-color:#d5d7dc transparent}
-.api-card{padding:11px 0 12px;border-bottom:1px solid var(--line)}
+.line.gone{animation:gone .22s ease-in forwards}
+@keyframes gone{to{opacity:0;transform:translateX(20px)}}
+
+/* API Manager Cards */
+.api-add-btn{
+  height:34px;padding:0 14px;border-radius:999px;flex:none;
+  background:linear-gradient(180deg,#1a88ff 0%,#007aff 100%);color:#fff;
+  font-size:13px;font-weight:600;
+  box-shadow:0 4px 12px rgba(0,122,255,.26),inset 0 1px 0 rgba(255,255,255,.3);
+  transition:transform .14s var(--out),filter .15s;
+}
+.api-add-btn:hover{filter:brightness(1.05)}
+.api-add-btn:active{transform:scale(.94)}
+
+.api-stack{display:flex;flex-direction:column;gap:12px;flex:none}
+.api-card{
+  padding:15px 16px;border-radius:20px;background:var(--surface);box-shadow:var(--card-shadow);
+  transition:box-shadow .18s;
+}
+.api-card.active-card{
+  box-shadow:0 0 0 1.5px rgba(0,122,255,.35),0 6px 20px rgba(0,122,255,.08);
+}
 .api-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.api-title strong{font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.api-badge{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--sub);font-size:11px;line-height:1.7;white-space:nowrap}
-.api-badge.on{background:var(--btn);color:#fff}
-.api-badge.good{background:#eaf5ec;color:#1e6a33}
-.api-badge.bad{background:#fbeceb;color:var(--bad)}
-.api-meta{margin-top:3px;color:var(--sub);font-size:12.5px;line-height:1.55;overflow-wrap:anywhere;user-select:text}
-.api-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
-.api-btn{min-height:32px;padding:0 11px;border-radius:9px;background:var(--soft);color:var(--ink);font-size:13px;line-height:32px;white-space:nowrap;transition:background .15s,transform .12s}
-.api-btn:hover{background:#e8e9ed}
-.api-btn:active{transform:scale(.96)}
-.api-btn.pri{background:var(--btn);color:#fff}
-.api-btn.pri:hover{background:#3a3f4b}
-.api-btn.warn{color:var(--bad)}
+.api-title strong{font-size:15.5px;font-weight:650;letter-spacing:-.015em;min-width:0;overflow-wrap:anywhere}
+.api-badge{
+  display:inline-flex;align-items:center;height:21px;padding:0 8px;border-radius:999px;
+  background:var(--fill);color:var(--sub);font-size:11px;font-weight:600;white-space:nowrap;
+}
+.api-badge.on{background:var(--accent);color:#fff}
+.api-badge.good{background:var(--green-soft);color:var(--green-ink)}
+.api-badge.bad{background:var(--red-soft);color:var(--red-ink)}
+.api-meta{margin-top:4px;color:var(--sub);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere;user-select:text}
+.api-url{
+  margin-top:4px;font-family:"SF Mono","Cascadia Mono",Consolas,monospace;font-size:11.5px;
+  color:var(--muted);overflow-wrap:anywhere;user-select:text;
+}
+.api-key-tag{
+  display:inline-flex;align-items:center;gap:4px;margin-top:6px;
+  font-size:11.5px;color:var(--sub);
+}
+.api-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:11px;align-items:center}
+.api-btn{
+  height:30px;padding:0 12px;border-radius:999px;
+  background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:550;white-space:nowrap;
+  border:.5px solid rgba(0,0,0,.06);
+  transition:background .15s,color .15s,transform .12s;
+}
+.api-btn:hover{background:#eaeaf0}
+.api-btn:active{transform:scale(.95)}
+.api-btn.pri{background:var(--accent-soft);color:var(--accent);border-color:rgba(0,122,255,.15)}
+.api-btn.pri:hover{background:rgba(0,122,255,.18)}
+.api-btn.solid{background:var(--accent);color:#fff;border-color:transparent}
+.api-btn.solid:hover{background:var(--accent-hover)}
+.api-btn.warn{color:var(--red-ink);background:var(--red-soft);border-color:transparent}
+.api-btn.warn:hover{background:rgba(255,59,48,.18)}
 .api-btn:disabled{opacity:.45;transform:none}
-.api-form{flex:1;min-height:0;overflow-y:auto;margin:2px -8px 0;padding:0 8px 12px;scrollbar-width:thin}
-.api-label{display:block;margin:11px 0 4px;color:var(--sub);font-size:12.5px}
-.api-label b{color:var(--bad);font-weight:400}
-.api-input{display:block;width:100%;min-height:42px;padding:8px 12px;border:0;border-radius:11px;background:var(--soft);font-size:14px;line-height:1.45;user-select:text;cursor:text}
+
+.api-confirm{
+  display:flex;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;
+  border-radius:14px;background:var(--red-soft);font-size:12.5px;color:var(--red-ink);
+}
+
+/* Form Cards (API Editor & Speech Editor) */
+.form-card{
+  background:var(--surface);border-radius:20px;box-shadow:var(--card-shadow);
+  padding:14px 16px;margin-bottom:14px;flex:none;
+}
+.form-group+.form-group{margin-top:13px;padding-top:13px;border-top:.5px solid var(--hairline)}
+.api-label{display:block;margin:0 0 6px;color:var(--ink);font-size:13px;font-weight:600}
+.api-label b{color:var(--red);font-weight:600}
+.api-input{
+  display:block;width:100%;min-height:40px;padding:8px 12px;border:1px solid transparent;
+  border-radius:12px;background:var(--bg);font-size:14px;line-height:1.45;
+  user-select:text;cursor:text;transition:background .15s,border-color .15s,box-shadow .15s;
+}
 textarea.api-input{resize:vertical;min-height:58px}
 select.api-input{appearance:auto;cursor:pointer}
-.api-input:focus{outline:none;box-shadow:0 0 0 1.5px var(--ink)}
-.api-input:disabled{opacity:.62}
-.api-hint{margin:4px 0 0;color:var(--sub);font-size:12px;line-height:1.55}
-.api-err{margin:10px 0 0;padding:8px 11px;border-radius:10px;background:#fbeceb;color:var(--bad);font-size:13px;line-height:1.55;overflow-wrap:anywhere;user-select:text}
-.api-report{margin-top:10px;padding:9px 11px;border-radius:11px;background:var(--soft);font-size:12.5px;line-height:1.5;user-select:text}
-.api-report.ok{background:#eef7ef}
-.api-report.bad{background:#fdf0ef}
-.api-report strong{display:block;margin-bottom:3px;overflow-wrap:anywhere}
-.api-check{display:flex;gap:6px;align-items:flex-start;margin-top:4px;overflow-wrap:anywhere}
-.api-mark{flex:none;width:17px;height:17px;line-height:17px;text-align:center;border-radius:50%;font-size:11px;font-weight:700;color:#fff}
-.api-mark.ok{background:#278246}.api-mark.no{background:#c7473e}
+.api-input:hover{background:#efeff3}
+.api-input:focus{outline:none;background:#ffffff;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+.api-input:disabled{opacity:.6}
+.api-hint{margin:6px 0 0;color:var(--sub);font-size:12px;line-height:1.5}
+.api-err{
+  margin:10px 0;padding:10px 13px;border-radius:14px;
+  background:var(--red-soft);color:var(--red-ink);font-size:13px;line-height:1.5;
+  overflow-wrap:anywhere;user-select:text;flex:none;
+}
+.api-report{
+  margin:10px 0 14px;padding:13px 14px;border-radius:18px;
+  background:var(--surface);box-shadow:var(--card-shadow);
+  font-size:12.5px;line-height:1.5;user-select:text;flex:none;
+}
+.api-report.ok{box-shadow:0 0 0 1px rgba(52,199,89,.3),var(--card-shadow)}
+.api-report.bad{box-shadow:0 0 0 1px rgba(255,59,48,.28),var(--card-shadow)}
+.api-report strong{display:block;margin-bottom:6px;font-size:13.5px;overflow-wrap:anywhere}
+.api-check{display:flex;gap:8px;align-items:flex-start;margin-top:6px;overflow-wrap:anywhere}
+.api-mark{
+  flex:none;width:18px;height:18px;line-height:18px;text-align:center;
+  border-radius:50%;font-size:11px;font-weight:700;color:#fff;margin-top:1px;
+}
+.api-mark.ok{background:var(--green)}.api-mark.no{background:var(--red)}
 .api-check small{display:block;color:var(--sub);font-size:11.5px}
-.api-foot{display:flex;gap:9px;margin-top:13px;flex:none}
-.api-foot .go{flex:1;min-height:46px;font-size:15px;padding:0 8px}
-.api-voice{flex:none;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px}
-.api-voice label{font-size:14px;flex:none}
-.api-voice select{flex:1;min-width:0;min-height:36px;padding:4px 8px;border:0;border-radius:9px;background:var(--soft);font-size:13px}
-.api-confirm{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--bad)}
-/* model discovery and the independent speech API card */
-.api-model-row{display:flex;align-items:center;gap:9px;margin-top:7px}
-.api-models-btn{flex:none;background:#e9edf7;color:#273652;font-weight:500}
-.api-models-msg{margin-top:6px;padding:7px 9px;border-radius:9px;font-size:12px;line-height:1.5;overflow-wrap:anywhere;user-select:text}
-.api-models-msg.bad{background:#fbeceb;color:var(--bad)}
-.api-models-ok{margin-top:6px;padding:7px 9px;border-radius:10px;background:#eaf5ec}
-.api-models-ok .api-input{background:#fff;min-height:38px;font-size:13px}
-.api-speech-card{flex:none;margin-top:8px;padding:9px 11px 11px;border-radius:14px;background:var(--soft)}
-.api-speech-card .api-btn{background:#fff}
-.api-speech-card .api-btn.pri{background:var(--btn);color:#fff}
-.api-speech-card .api-actions{margin-top:7px}
+
+/* Model Discovery */
+.api-model-row{display:flex;align-items:center;gap:9px;margin-top:9px}
+.api-models-btn{flex:none;background:var(--accent-soft);color:var(--accent);border-color:rgba(0,122,255,.16);font-weight:600}
+.api-models-btn:hover{background:rgba(0,122,255,.18)}
+.api-models-msg{margin-top:8px;padding:8px 11px;border-radius:12px;font-size:12px;line-height:1.5;overflow-wrap:anywhere;user-select:text}
+.api-models-msg.bad{background:var(--red-soft);color:var(--red-ink)}
+.api-models-ok{margin-top:8px;padding:10px 11px;border-radius:14px;background:var(--green-soft)}
+.api-models-ok .api-input{background:#ffffff;min-height:38px;font-size:13px}
+
+/* Speech Card */
+.api-speech-card{
+  padding:15px 16px;border-radius:20px;background:var(--surface);box-shadow:var(--card-shadow);flex:none;
+}
+.empty-card{
+  padding:26px 20px;border-radius:20px;background:var(--surface);box-shadow:var(--card-shadow);
+  text-align:center;color:var(--sub);font-size:13.5px;line-height:1.6;
+}
+
+/* Onboarding Quiet Hint */
+.said-inline{height:22px;margin-top:4px;text-align:center;font-size:13px;color:var(--red-ink);flex:none}
+
+/* Apple Dark Mode Component Overrides */
+:root[data-theme="dark"] .pblur-top::after{
+  background:linear-gradient(to bottom,rgba(11,11,15,.82) 0%,rgba(11,11,15,.36) 46%,rgba(11,11,15,0) 100%);
+}
+:root[data-theme="dark"] .glass.lg-dock,
+:root[data-theme="dark"] .glass.lg-action{
+  backdrop-filter:url(#lg-dock) blur(1.8px) saturate(215%) contrast(1.06) brightness(1.08);
+  -webkit-backdrop-filter:url(#lg-dock) blur(1.8px) saturate(215%) contrast(1.06) brightness(1.08);
+}
+:root[data-theme="dark"] .glass.lg-action{
+  backdrop-filter:url(#lg-action) blur(1.8px) saturate(215%) contrast(1.06) brightness(1.08);
+  -webkit-backdrop-filter:url(#lg-action) blur(1.8px) saturate(215%) contrast(1.06) brightness(1.08);
+}
+:root[data-theme="dark"] .glass::before{
+  background:linear-gradient(148deg,
+    rgba(255,255,255,.68) 0%,
+    rgba(255,255,255,.16) 24%,
+    rgba(110,195,255,.48) 48%,
+    rgba(215,145,255,.40) 70%,
+    rgba(255,255,255,.54) 100%);
+}
+:root[data-theme="dark"] .glass::after{
+  background:
+    radial-gradient(110px circle at var(--gx,50%) var(--gy,10%),rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 68%),
+    linear-gradient(180deg,rgba(255,255,255,.15) 0%,rgba(255,255,255,0) 36%,rgba(255,255,255,.06) 100%);
+}
+:root[data-theme="dark"] .dock-btn{color:#d8d8de;text-shadow:0 1px 8px rgba(0,0,0,.75)}
+:root[data-theme="dark"] .dock-btn:hover{color:#ffffff}
+:root[data-theme="dark"] .dock-btn[aria-current="page"]{color:#409cff}
+:root[data-theme="dark"] .dock-dot{box-shadow:0 0 0 2px rgba(24,24,30,.92)}
+:root[data-theme="dark"] .dock-count{box-shadow:0 1px 5px rgba(10,132,255,.45),0 0 0 1.5px rgba(24,24,30,.92)}
+:root[data-theme="dark"] .hero-card::before{
+  background:radial-gradient(circle,rgba(10,132,255,.22) 0%,rgba(94,92,230,.12) 45%,transparent 75%);
+}
+:root[data-theme="dark"] button.row:hover{background:rgba(255,255,255,.045)}
+:root[data-theme="dark"] button.row:active{background:rgba(255,255,255,.09)}
+:root[data-theme="dark"] .thumb{
+  background:linear-gradient(180deg,#525258 0%,#44444a 100%);
+  box-shadow:0 2px 8px rgba(0,0,0,.38),inset 0 .5px 0 rgba(255,255,255,.22);
+}
+:root[data-theme="dark"] .seg button[aria-pressed=true]{color:#ffffff}
+:root[data-theme="dark"] .switch:not([aria-checked="true"]){background:rgba(120,120,128,.36)}
+:root[data-theme="dark"] .keys kbd{
+  background:linear-gradient(180deg,#3a3a40 0%,#2c2c31 100%);color:#f5f5f7;
+  box-shadow:0 0 0 .75px rgba(255,255,255,.15),0 1.5px 0 rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.14);
+}
+:root[data-theme="dark"] .go.plain{
+  background:rgba(255,255,255,.13);color:#f5f5f7;
+  box-shadow:0 1px 4px rgba(0,0,0,.3),0 0 0 .5px rgba(255,255,255,.12),inset 0 1px 0 rgba(255,255,255,.16);
+}
+:root[data-theme="dark"] .go.plain:hover{background:rgba(255,255,255,.19)}
+:root[data-theme="dark"] .txt:hover{background:rgba(255,255,255,.08)}
+:root[data-theme="dark"] .ico:hover{background:rgba(255,255,255,.09)}
+:root[data-theme="dark"] .pop{
+  background:linear-gradient(180deg,rgba(44,44,50,.72) 0%,rgba(28,28,34,.56) 100%);
+  border-color:rgba(255,255,255,.18);
+  box-shadow:0 24px 56px rgba(0,0,0,.65),0 4px 16px rgba(0,0,0,.45),inset 0 1.5px 1px rgba(255,255,255,.28);
+}
+:root[data-theme="dark"] .pop button:hover{background:rgba(255,255,255,.08)}
+:root[data-theme="dark"] .pop button:active{background:rgba(255,255,255,.14)}
+:root[data-theme="dark"] .veil{background:rgba(0,0,0,.28)}
+:root[data-theme="dark"] .tile:hover{background:#252529}
+:root[data-theme="dark"] .api-btn{background:#2c2c30;color:#f5f5f7;border-color:rgba(255,255,255,.08)}
+:root[data-theme="dark"] .api-btn:hover{background:#38383d}
+:root[data-theme="dark"] .api-btn.pri,:root[data-theme="dark"] .api-models-btn{background:var(--accent-soft);color:#409cff;border-color:rgba(10,132,255,.28)}
+:root[data-theme="dark"] .api-btn.warn{background:var(--red-soft);color:var(--red-ink);border-color:transparent}
+:root[data-theme="dark"] .api-card.active-card{
+  box-shadow:0 0 0 1.5px rgba(10,132,255,.55),0 10px 28px rgba(10,132,255,.16);
+}
+:root[data-theme="dark"] .api-input{background:#2c2c30;color:#f5f5f7}
+:root[data-theme="dark"] .api-input:hover{background:#343439}
+:root[data-theme="dark"] .api-input:focus{background:#1f1f24;border-color:var(--accent)}
+:root[data-theme="dark"] .api-models-ok .api-input{background:#1c1c1e}
+:root[data-theme="dark"] .dots i{background:rgba(255,255,255,.22)}
+
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+@media (forced-colors:active){
+  .thumb,.dock-pill{border:2px solid Highlight}
+  .go,.field,.tile,.card,.glass{border:1px solid ButtonText}
+  .tile[aria-pressed=true]{border-color:Highlight}
+}
 </style>
 </head>
 <body>
+<svg id="lg-defs" aria-hidden="true" style="position:fixed;width:0;height:0;pointer-events:none;overflow:hidden"><defs id="lg-filter-defs"></defs></svg>
 <div id="ball" aria-hidden="true" style="opacity:0"><i class="halo"></i><i class="b"></i><i class="l"></i><i class="p"></i><i class="ring"></i></div>
 <main id="page"></main>
 <script>
@@ -215,8 +850,13 @@ const WORDS = {
     connect: "连接", connecting: "正在连接…", connected: "已连接", connectTitle: "连接账号", getKey: "获取 API Key", paste: "粘贴", privacy: "隐私", browser: "在浏览器中继续", plango: "使用 ChatGPT 继续", planok: "已连接 ChatGPT 订阅", usage: "管理用量", swap: "更换 API Key", cut: "断开连接", out: "退出登录", balance: "余额",
     model: "模型", autostart: "开机自启动", autostartOn: "开启", speed: "速度", normal: "普通", quick: "快速", pointer: "鼠标速度", slow: "慢", fast: "快", language: "语言", prefs: "偏好", account: "账号", reset: "恢复默认", resetSure: "恢复默认设置？", restore: "恢复", restored: "已恢复", agent: "让 AI 帮你改", copied: "已复制",
     mic: "麦克风", mics: "系统默认", nomic: "没有麦克风", quiet: "没有声音", way: "说话方式", key: "按住说话", open: "直接说话", hot: "快捷键", press: "按下想用的键", badkey: "这个键不能用", hears: "语音识别", off: "关闭",
-    tryKey: (k) => ["按住 ", k, " 说话"], tryOpen: "直接说话", add: "添加", drop: "删除", clearPrefs: "清空偏好", clearLog: "清空使用记录", sureP: "清空偏好？", sureL: "清空使用记录？", clear: "清空", cleared: "已清空",
-    // what can be added with one press: on the button, and as it is written down; … is for the user to fill in
+    tryKey: (k) => ["按住 ", k, " 说话"], tryOpen: "直接说话", add: "添加一条偏好，按 Enter 保存…", drop: "删除", clearPrefs: "清空偏好", clearLog: "清空使用记录", sureP: "清空偏好？", sureL: "清空使用记录？", clear: "清空", cleared: "已清空",
+    tabHome: "设置", tabApis: "API", tabPrefs: "偏好",
+    theme: "外观", themeAuto: "自动", themeLight: "浅色", themeDark: "深色",
+    secVoice: "语音与交互", secSystem: "系统与外观", secVisualApi: "视觉与操作模型", secSpeechApi: "独立语音识别",
+    secPrefsList: "已记住的偏好", secPrefsIdeas: "快速添加",
+    prefsSub: "每行一条习惯，AsterHand 在执行任务前会自动遵循。",
+    noApiYet: "未配置 API", apiSwitchHint: "多模型管理",
     ideas: [["干活更积极", "干活更积极"], ["少说话", "少说话"], ["多等我确认", "多等我确认，动手前先问我"], ["主要教我怎么做", "主要教我怎么做，不要替我操作"], ["默认用…浏览器", "默认用 … 浏览器"]],
   },
   en: {
@@ -224,17 +864,38 @@ const WORDS = {
     connect: "Connect", connecting: "Connecting…", connected: "Connected", connectTitle: "Connect an account", getKey: "Get an API key", paste: "Paste", privacy: "Privacy", browser: "Continue in your browser", plango: "Continue with ChatGPT", planok: "ChatGPT plan connected", usage: "Manage usage", swap: "Change API key", cut: "Disconnect", out: "Sign out", balance: "Balance",
     model: "Model", autostart: "Start with Windows", autostartOn: "On", speed: "Speed", normal: "Normal", quick: "Fast", pointer: "Pointer speed", slow: "Slow", fast: "Fast", language: "Language", prefs: "Preferences", account: "Account", reset: "Restore defaults", resetSure: "Restore defaults?", restore: "Restore", restored: "Restored", agent: "Let your AI change it", copied: "Copied",
     mic: "Microphone", mics: "System default", nomic: "No microphone", quiet: "No sound", way: "How to talk", key: "Hold to talk", open: "Just talk", hot: "Shortcut", press: "Press a key", badkey: "This key can’t be used", hears: "Speech recognition", off: "Off",
-    tryKey: (k) => ["Hold ", k, " and talk"], tryOpen: "Just talk", add: "Add", drop: "Delete", clearPrefs: "Clear preferences", clearLog: "Clear history", sureP: "Clear preferences?", sureL: "Clear history?", clear: "Clear", cleared: "Cleared",
+    tryKey: (k) => ["Hold ", k, " and talk"], tryOpen: "Just talk", add: "Add a preference and press Enter…", drop: "Delete", clearPrefs: "Clear preferences", clearLog: "Clear history", sureP: "Clear preferences?", sureL: "Clear history?", clear: "Clear", cleared: "Cleared",
+    tabHome: "Settings", tabApis: "APIs", tabPrefs: "Prefs",
+    theme: "Appearance", themeAuto: "Auto", themeLight: "Light", themeDark: "Dark",
+    secVoice: "VOICE & INPUT", secSystem: "SYSTEM", secVisualApi: "VISION & ACTION MODELS", secSpeechApi: "INDEPENDENT SPEECH",
+    secPrefsList: "SAVED PREFERENCES", secPrefsIdeas: "QUICK ADD",
+    prefsSub: "One habit per line. AsterHand follows them automatically.",
+    noApiYet: "No API configured", apiSwitchHint: "Manage models",
     ideas: [["Take more initiative", "Take more initiative"], ["Talk less", "Talk less"], ["Ask me first", "Ask me before you do anything"], ["Teach me", "Teach me how, do not do it for me"], ["Browser: …", "Use … as my browser"]],
   },
 };
-const line = (d, color, w = 18, more = "") => `<svg aria-hidden="true" ${more} width="${w}" height="${w}" viewBox="0 0 18 18" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+
+const line = (d, color, w = 18, more = "") => `<svg aria-hidden="true" ${more} width="${w}" height="${w}" viewBox="0 0 18 18" fill="none" stroke="${color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const ICON = {
-  back: line("M11 3.5 5.5 9l5.5 5.5", "currentColor"),
-  more: line("M7 3.5 12.5 9 7 14.5", "#646771", 16),
-  on: line("M3.5 9.5 7.5 13.5 14.5 5", "#22252d", 18, 'class="tick" stroke-width="2"'),
-  drop: line("M5 5l8 8M13 5l-8 8", "currentColor", 16),
-  down: line("M4 7l5 5 5-5", "#646771", 16),
+  back: line("M11 3.5 5.5 9l5.5 5.5", "currentColor", 18),
+  more: line("M7 4 12 9 7 14", "#aeaeb2", 15),
+  on: line("M3.5 9.5 7.5 13.5 14.5 5", "#007aff", 17, 'class="tick" stroke-width="2.1"'),
+  drop: line("M5 5l8 8M13 5l-8 8", "currentColor", 14),
+  down: line("M4.5 7l4.5 4.5L13.5 7", "#8e8e93", 15),
+  /* Apple SF-Symbol inspired dock & row icons */
+  tabHome: '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.3" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.3" fill="currentColor"/></svg>',
+  tabApis: '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"/></svg>',
+  tabPrefs: '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M8.5 9.5h7M8.5 13.5h5"/></svg>',
+  keycap: line("M3 6.5A2 2 0 0 1 5 4.5h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5zM6.5 9h5", "#fff", 15),
+  mic: line("M9 3.5a2.3 2.3 0 0 1 2.3 2.3v3.4a2.3 2.3 0 1 1-4.6 0V5.8A2.3 2.3 0 0 1 9 3.5zM5 9.2a4 4 0 0 0 8 0M9 13.2v2.3", "#fff", 15),
+  pointer: line("M5 3.5l8.8 5.2-3.9 1.1-1.9 3.7L5 3.5z", "#fff", 15),
+  power: line("M9 3.2v5M5.6 5.2a5.2 5.2 0 1 0 6.8 0", "#fff", 15),
+  spark: line("M9 3l1.6 4.4L15 9l-4.4 1.6L9 15l-1.6-4.4L3 9l4.4-1.6L9 3z", "#fff", 15),
+  sliders: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="3.5" y1="6" x2="14.5" y2="6"/><circle cx="7" cy="6" r="1.6" fill="#fff"/><line x1="3.5" y1="12" x2="14.5" y2="12"/><circle cx="11.5" cy="12" r="1.6" fill="#fff"/></svg>',
+  globe: line("M9 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM3.2 9h11.6M9 3c1.8 2 1.8 10 0 12M9 3c-1.8 2-1.8 10 0 12", "#fff", 15),
+  moon: line("M12.8 10.9A5.2 5.2 0 0 1 7.1 5.2a5.2 5.2 0 1 0 5.7 5.7z", "#fff", 15),
+  user: line("M9 8.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM4 15a5 5 0 0 1 10 0", "#fff", 15),
+  lock: line("M5.5 8.5h7a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM7 8.5V6.7a2 2 0 1 1 4 0v1.8", "currentColor", 13),
 };
 const TILE = {
   key: '<svg aria-hidden="true" width="64" height="46" viewBox="0 0 64 46" fill="none" stroke="currentColor" stroke-width="1.6"><g class="wave held" fill="currentColor" stroke="none"><rect x="21" y="2" width="3" height="12" rx="1.5"/><rect x="27" y="0" width="3" height="16" rx="1.5" style="animation-delay:.08s"/><rect x="33" y="2" width="3" height="12" rx="1.5" style="animation-delay:.16s"/><rect x="39" y="4" width="3" height="8" rx="1.5" style="animation-delay:.24s"/></g><path d="M16 32v7a5 5 0 0 0 5 5h22a5 5 0 0 0 5-5v-7" opacity=".45"/><rect class="cap" x="16" y="21" width="32" height="18" rx="5"/></svg>',
@@ -244,14 +905,11 @@ const TILE = {
 const host = window.chrome && window.chrome.webview;
 const tell = (what, more) => host && host.postMessage({ do: what, ...more });
 
-// What the program says. lang: zh, en. rows: the switches on the first page, [{ id, name, value, options: [[value, name], …] }], name and options are keys of WORDS or shown as they are.
-// page: the one to begin with, if there is one. talk: { mode: key | open, needs: the account without which it cannot be open, key: "f8", name: "F8", mic: "", mics: ["…"] }. prefs: { lines: ["…"], most, log }: most is how long all of it may be; log: there is something to clear.
 let state = null;
-// Where the user is. page: hello, first, mic, talk, ready, home, account, key, login, linked, voice, prefs. from: where "back" leads. who: the account being connected. pick: the list of microphones is open.
 let view = { page: "", from: "first", who: "deepseek", look: "", pick: false, setup: false, busy: false, wrong: "", sure: "", said: "", grab: false, grabbed: "" };
 let balance = "", heard = 0, fresh = "", hearing = false;
-// API manager state comes from the program: saved profiles (never their keys), the default/active profile and the independent voice service.
 let apiState = null;
+let lastDockIdx = 0;
 
 const w = (k) => WORDS[state.lang][k] ?? k;
 const name = (who) => (who === "plan" || who === "aliyun" ? w(who) : NAMES[who]);
@@ -261,7 +919,7 @@ const name = (who) => (who === "plan" || who === "aliyun" ? w(who) : NAMES[who])
 function el(tag, props, ...inside) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
-    if (k === "html") e.innerHTML = v; // only the drawings above
+    if (k === "html") e.innerHTML = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v === true) e.setAttribute(k, "");
     else if (v !== false && v !== undefined && v !== null) e.setAttribute(k, v);
@@ -269,12 +927,157 @@ function el(tag, props, ...inside) {
   e.append(...inside.flat(2).filter((x) => x !== null && x !== undefined && x !== false));
   return e;
 }
-const icon = (name) => el("span", { html: ICON[name], style: "display:grid" });
+const icon = (name) => el("span", { html: ICON[name], style: "display:grid;place-items:center" });
+const badgeIcon = (name, tone) => el("span", { class: "row-ico " + tone, html: ICON[name], "aria-hidden": "true" });
 const text = (words, onclick, more) => el("button", { class: "txt", onclick, ...more }, words);
 const go = (words, onclick, more) => el("button", { class: "go", onclick, ...more }, words);
 const kbd = (k) => k.split("+").map((x) => el("kbd", {}, x));
+const secLabel = (words) => el("div", { class: "sec-label" }, words);
+const pblurTop = (tall, strength) => el("div", { class: "pblur-top" + (tall ? " tall" : ""), id: "pblur-top", "aria-hidden": "true", style: strength !== undefined ? `--pb:${strength}` : "" }, el("i"), el("i"), el("i"), el("i"), el("i"), el("i"));
+const pblurBottom = () => null;
 
-function seg(row) {
+// Precision pixel-matched convex-capsule optical refraction maps (userSpaceOnUse) with real edge warping & RGB chromatic dispersion
+const lgFilterCache = {};
+function ensureGlassFilter(id, w, h, r, bevel, scale, disp) {
+  const defs = document.getElementById("lg-filter-defs");
+  if (!defs || w < 8 || h < 8) return;
+  const W = Math.round(w), H = Math.round(h);
+  const key = `${W}x${H}:${r}:${bevel}:${scale}:${disp}`;
+  if (lgFilterCache[id] === key) return;
+  lgFilterCache[id] = key;
+  const old = document.getElementById(id);
+  if (old) old.remove();
+  const ns = "http:" + "//www.w3.org/2000/svg";
+  const R = Math.min(r, W / 2, H / 2);
+  const B = Math.min(bevel, R);
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d");
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  const hw = W / 2, hh = H / 2, bx = hw - R, by = hh - R;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const px = x + 0.5 - hw, py = y + 0.5 - hh;
+      const ax = Math.abs(px) - bx, ay = Math.abs(py) - by;
+      const qx = Math.max(ax, 0), qy = Math.max(ay, 0);
+      const out = Math.hypot(qx, qy);
+      const inside = Math.min(Math.max(ax, ay), 0);
+      const dist = -(out + inside - R);
+      let vx = 0, vy = 0;
+      if (dist >= 0 && dist < B) {
+        const u = 1 - dist / B;
+        const mag = Math.pow(Math.sin(u * Math.PI * 0.5), 1.45);
+        let nx = 0, ny = 0;
+        if (out > 0.0001) {
+          nx = (qx / out) * Math.sign(px);
+          ny = (qy / out) * Math.sign(py);
+        } else if (ax > ay) {
+          nx = Math.sign(px);
+        } else {
+          ny = Math.sign(py);
+        }
+        vx = -nx * mag;
+        vy = -ny * mag;
+      }
+      const i = (y * W + x) * 4;
+      d[i] = Math.max(0, Math.min(255, Math.round(128 + vx * 127)));
+      d[i + 1] = Math.max(0, Math.min(255, Math.round(128 + vy * 127)));
+      d[i + 2] = 128;
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const uri = c.toDataURL("image/png");
+  const f = document.createElementNS(ns, "filter");
+  f.setAttribute("id", id);
+  f.setAttribute("filterUnits", "userSpaceOnUse");
+  f.setAttribute("primitiveUnits", "userSpaceOnUse");
+  f.setAttribute("x", "0");
+  f.setAttribute("y", "0");
+  f.setAttribute("width", String(W));
+  f.setAttribute("height", String(H));
+  f.setAttribute("color-interpolation-filters", "sRGB");
+  const feImg = document.createElementNS(ns, "feImage");
+  feImg.setAttribute("href", uri);
+  feImg.setAttribute("x", "0");
+  feImg.setAttribute("y", "0");
+  feImg.setAttribute("width", String(W));
+  feImg.setAttribute("height", String(H));
+  feImg.setAttribute("preserveAspectRatio", "none");
+  feImg.setAttribute("result", "map");
+  f.appendChild(feImg);
+  // Real glass chromatic dispersion: R bends most, G medium, B least
+  const channels = [
+    ["r", scale + disp, "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"],
+    ["g", scale,        "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0"],
+    ["b", Math.max(1, scale - disp), "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"],
+  ];
+  for (const [ch, sc, mat] of channels) {
+    const dm = document.createElementNS(ns, "feDisplacementMap");
+    dm.setAttribute("in", "SourceGraphic");
+    dm.setAttribute("in2", "map");
+    dm.setAttribute("scale", String(sc));
+    dm.setAttribute("xChannelSelector", "R");
+    dm.setAttribute("yChannelSelector", "G");
+    dm.setAttribute("result", "d" + ch);
+    const cm = document.createElementNS(ns, "feColorMatrix");
+    cm.setAttribute("in", "d" + ch);
+    cm.setAttribute("type", "matrix");
+    cm.setAttribute("values", mat);
+    cm.setAttribute("result", "c" + ch);
+    f.appendChild(dm);
+    f.appendChild(cm);
+  }
+  const b1 = document.createElementNS(ns, "feBlend");
+  b1.setAttribute("in", "cr"); b1.setAttribute("in2", "cg"); b1.setAttribute("mode", "screen"); b1.setAttribute("result", "rg");
+  const b2 = document.createElementNS(ns, "feBlend");
+  b2.setAttribute("in", "rg"); b2.setAttribute("in2", "cb"); b2.setAttribute("mode", "screen");
+  f.appendChild(b1);
+  f.appendChild(b2);
+  defs.appendChild(f);
+}
+
+function syncGlassFilters() {
+  try {
+    const specs = [
+      ["lg-dock", ".lg-dock", 999, 17, 24, 3.2],
+      ["lg-action", ".lg-action", 999, 16, 22, 3.0],
+      ["lg-orb", ".lg-orb", 999, 14, 18, 2.6],
+      ["lg-pill", ".lg-pill", 999, 14, 18, 2.6],
+      ["lg-pop", ".pop", 22, 16, 18, 2.5],
+    ];
+    for (const [id, sel, r, bevel, scale, disp] of specs) {
+      const node = document.querySelector(sel);
+      if (node && node.offsetWidth > 0 && node.offsetHeight > 0) {
+        ensureGlassFilter(id, node.offsetWidth, node.offsetHeight, r, bevel, scale, disp);
+      }
+    }
+  } catch {}
+}
+
+// Seed default sizes immediately, then sync exact rendered sizes on every draw/resize
+ensureGlassFilter("lg-dock", 348, 60, 30, 17, 24, 3.2);
+ensureGlassFilter("lg-action", 408, 54, 27, 16, 22, 3.0);
+ensureGlassFilter("lg-orb", 38, 38, 19, 14, 18, 2.6);
+ensureGlassFilter("lg-pill", 120, 36, 18, 14, 18, 2.6);
+ensureGlassFilter("lg-pop", 404, 180, 22, 16, 18, 2.5);
+
+// Pointer-reactive specular highlight across Liquid Glass surfaces
+addEventListener("pointermove", (e) => {
+  for (const g of document.querySelectorAll(".glass")) {
+    const r = g.getBoundingClientRect();
+    if (e.clientX >= r.left - 24 && e.clientX <= r.right + 24 && e.clientY >= r.top - 24 && e.clientY <= r.bottom + 24) {
+      g.style.setProperty("--gx", Math.round(e.clientX - r.left) + "px");
+      g.style.setProperty("--gy", Math.round(e.clientY - r.top) + "px");
+    }
+  }
+}, { passive: true });
+
+function seg(row, wide) {
+  const tri = row.options.length === 3;
+  const step = wide ? 96 : tri ? 56 : 78;
   const at = Math.max(0, row.options.findIndex(([v]) => v === row.value));
   const press = (value) => {
     if (value === row.value) return;
@@ -282,46 +1085,157 @@ function seg(row) {
     draw();
     choose(row.id, value, row.options.find(([v]) => v === value)[1]);
   };
-  return el("div", { class: "seg", role: "group", "aria-label": w(row.name) },
-    el("span", { class: "thumb", "aria-hidden": "true", id: "thumb-" + row.id, style: `transform:translateX(${at * 95}px)` }),
-    row.options.map(([value, name]) => el("button", { "aria-pressed": String(value === row.value), id: `${row.id}-${value}`, onclick: () => press(value) }, w(name))));
+  return el("div", { class: "seg" + (wide ? " wide" : tri ? " tri" : ""), role: "group", "aria-label": w(row.name) },
+    el("span", { class: "thumb", "aria-hidden": "true", id: "thumb-" + row.id, style: `transform:translateX(${at * step}px)` }),
+    row.options.map(([value, label]) => el("button", { "aria-pressed": String(value === row.value), id: `${row.id}-${value}`, onclick: () => press(value) }, w(label))));
+}
+
+// Theme engine: supports auto (follows system prefers-color-scheme), light, and dark; syncs native DWM titlebar
+const darkQuery = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+let themeMode = "auto";
+function applyTheme(mode, notify) {
+  themeMode = (mode === "light" || mode === "dark") ? mode : "auto";
+  const dark = themeMode === "dark" || (themeMode === "auto" && !!(darkQuery && darkQuery.matches));
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  if (notify) tell("theme", { mode: themeMode, dark });
+}
+darkQuery?.addEventListener?.("change", () => {
+  if (themeMode === "auto") applyTheme("auto", true);
+});
+applyTheme("auto", false);
+const themes = () => ({ id: "theme", name: "theme", value: themeMode, options: [["auto", "themeAuto"], ["light", "themeLight"], ["dark", "themeDark"]] });
+
+function autostartRow() {
+  const on = !!state.autostart;
+  const toggle = () => {
+    const nextVal = on ? "off" : "on";
+    state.autostart = !on;
+    choose("autostart", nextVal, nextVal === "on" ? "autostartOn" : "off");
+  };
+  return el("button", {
+    class: "row has-ico",
+    id: on ? "autostart-on" : "autostart-off",
+    role: "switch",
+    "aria-checked": String(on),
+    onclick: toggle,
+  },
+    badgeIcon("power", "green"),
+    el("span", { class: "fill" }, w("autostart")),
+    el("span", { class: "switch", "aria-checked": String(on), "aria-hidden": "true" }, el("i")));
 }
 
 const chosen = (id) => (fresh === id ? " new" : "");
 const accountRow = (who, on, connected, pick) =>
-  el("button", { class: "row" + chosen(who), id: "a-" + who, "aria-pressed": String(on), onclick: pick }, el("span", { class: "fill" }, who === "deepseek" && view.page === "account" ? "API Key" : name(who)), on ? icon("on") : !connected && el("span", { style: "color:var(--sub);font-size:14px" }, w("connect")));
+  el("button", { class: "row" + chosen(who), id: "a-" + who, "aria-pressed": String(on), onclick: pick },
+    el("span", { class: "fill" }, who === "deepseek" && view.page === "account" ? "API Key" : name(who)),
+    on ? icon("on") : !connected && el("span", { style: "color:var(--accent);font-size:13.5px;font-weight:500" }, w("connect")));
 const bars = () => el("span", { class: "bars", "aria-hidden": "true" }, Array.from({ length: 9 }, () => el("i")));
 
 function mics() {
   const t = state.talk;
-  if (!t.mics.length) return el("p", { class: "bad", id: "nomic" }, w("nomic"));
-  return el("div", { class: "rows many", role: "group", "aria-label": w("mic") }, ["", ...t.mics].map((m, i) =>
-    el("button", { class: "row" + chosen("mic" + i), id: "mic-" + i, "aria-pressed": String(m === t.mic), onclick: () => { t.mic = m; choose("mic", m, "", "mic" + i); } }, el("span", { class: "fill" }, m || w("mics")), m === t.mic && [bars(), icon("on")])));
+  if (!t.mics.length) return el("div", { class: "empty-card", id: "nomic" }, w("nomic"));
+  return el("div", { class: "card many", role: "group", "aria-label": w("mic") }, ["", ...t.mics].map((m, i) =>
+    el("button", { class: "row" + chosen("mic" + i), id: "mic-" + i, "aria-pressed": String(m === t.mic), onclick: () => { t.mic = m; choose("mic", m, "", "mic" + i); } },
+      el("span", { class: "fill" }, m || w("mics")),
+      m === t.mic && [bars(), icon("on")])));
 }
 
 const tiles = () => el("div", { class: "two", role: "group", "aria-label": w("way") }, ["key", "open"].filter((m) => m === "key" || state.use !== "aliyun").map((m) =>
-  el("button", { class: "tile", id: "way-" + m, "aria-pressed": String(state.talk.mode === m), onclick: () => { if (state.talk.mode === m) return; state.talk.mode = m; choose("mode", m); } }, el("span", { html: TILE[m] }), w(m))));
+  el("button", { class: "tile", id: "way-" + m, "aria-pressed": String(state.talk.mode === m), onclick: () => { if (state.talk.mode === m) return; state.talk.mode = m; choose("mode", m); } },
+    el("span", { html: TILE[m] }), w(m))));
 
-const hotkey = () => el("button", { class: "row" + (state.talk.mode === "key" ? "" : " dim"), id: "hot", disabled: state.talk.mode !== "key", onclick: grab }, el("span", { class: "fill" }, w("hot")),
+const hotkey = (withIco) => el("button", { class: "row" + (withIco ? " has-ico" : "") + (state.talk.mode === "key" ? "" : " dim"), id: "hot", disabled: state.talk.mode !== "key", onclick: grab },
+  withIco && badgeIcon("keycap", "blue"),
+  el("span", { class: "fill" }, w("hot")),
   view.grab ? el("span", { class: "wait" }, view.wrong || w("press")) : el("span", { class: "keys" + chosen("hot") }, kbd(state.talk.name)));
 
-// on the first page the microphones are a list that opens where it is
 function micRow() {
   const t = state.talk;
-  return el("button", { class: "row", id: "mic", "aria-expanded": String(view.pick), onclick: () => move({ pick: !view.pick }) }, el("span", {}, w("mic")), el("span", { id: "quiet", style: "font-size:14px;color:var(--bad)" }),
-    el("span", { class: "note" }, t.mics.length ? t.mic || w("mics") : w("nomic")), el("span", { class: "turn" + (view.pick ? " up" : ""), html: ICON.down, style: "display:grid" }));
+  return el("button", { class: "row has-ico", id: "mic", "aria-expanded": String(view.pick), onclick: () => move({ pick: !view.pick }) },
+    badgeIcon("mic", "pink"),
+    el("span", { style: "font-weight:500" }, w("mic")),
+    el("span", { id: "quiet", style: "font-size:12.5px;color:var(--red-ink)" }),
+    el("span", { class: "note" }, t.mics.length ? t.mic || w("mics") : w("nomic")),
+    el("span", { class: "turn" + (view.pick ? " up" : ""), html: ICON.down, style: "display:grid" }));
 }
+
 function micList() {
   const t = state.talk, pick = (m, i) => { t.mic = m; choose("mic", m, "", "mic" + i); };
-  return view.pick && t.mics.length > 0 && [el("div", { class: "veil", onclick: () => move({ pick: false }) }),
-    el("div", { class: "pop", id: "pop", role: "group", "aria-label": w("mic") }, ["", ...t.mics].map((m, i) => el("button", { class: chosen("mic" + i).trim(), id: "mic-" + i, "aria-pressed": String(m === t.mic), onclick: () => pick(m, i) }, el("span", { class: "fill", style: "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, m || w("mics")), m === t.mic && [bars(), icon("on")])))];
+  return view.pick && t.mics.length > 0 && [
+    el("div", { class: "veil", onclick: () => move({ pick: false }) }),
+    el("div", { class: "pop", id: "pop", role: "group", "aria-label": w("mic") }, ["", ...t.mics].map((m, i) =>
+      el("button", { class: chosen("mic" + i).trim(), id: "mic-" + i, "aria-pressed": String(m === t.mic), onclick: () => pick(m, i) },
+        el("span", { class: "fill", style: "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, m || w("mics")),
+        m === t.mic && [bars(), icon("on")]))),
+  ];
 }
-const choice = (r) => el("div", { class: "row" }, el("span", { class: "fill", style: "flex:1" }, w(r.name)), seg(r));
-const ways = () => ({ id: "mode", name: "way", value: state.talk.mode, options: [["key", "key"], ["open", "open"]] });
 
+const rowTone = (id) => ({ pointer: "indigo", lang: "teal", theme: "indigo", use: "blue", speed: "orange", mode: "orange" }[id] || "slate");
+const rowIcoName = (id) => ({ pointer: "pointer", lang: "globe", theme: "moon", use: "spark", speed: "spark", mode: "mic" }[id] || "sliders");
+const choice = (r) => el("div", { class: "row has-ico" },
+  badgeIcon(rowIcoName(r.id), rowTone(r.id)),
+  el("span", { class: "fill" }, w(r.name)),
+  seg(r));
+
+const ways = () => ({ id: "mode", name: "way", value: state.talk.mode, options: [["key", "key"], ["open", "open"]] });
 const next = (words, page, more) => go(words, () => (page ? move({ page }) : finish()), { id: "next", ...more });
 const dots = (n) => el("div", { class: "dots", "aria-hidden": "true" }, [0, 1, 2, 3].map((i) => el("i", { class: i === n && "on" })));
 const space = (h) => el("div", { style: `height:${h}px;flex:none` });
+
+// --- Floating Bottom Tab Bar (Apple Liquid Glass Dock) ---
+const DOCK_TABS = [
+  { id: "home", label: () => w("tabHome"), icon: "tabHome" },
+  { id: "apis", label: () => w("tabApis"), icon: "tabApis" },
+  { id: "prefs", label: () => w("tabPrefs"), icon: "tabPrefs" },
+];
+const hasDock = () => !view.setup && ["home", "apis", "prefs"].includes(view.page);
+
+function switchTab(id) {
+  if (id === view.page) return;
+  if (id === "apis") return openApis(false);
+  move({ page: id });
+}
+
+function dockBar() {
+  if (!hasDock()) return null;
+  const idx = Math.max(0, DOCK_TABS.findIndex((t) => t.id === view.page));
+  const prefsCount = state.prefs?.lines?.length || 0;
+  const apiReady = !!(state.use === "custom" ? state.apiModel : any());
+  return [
+    pblurBottom(),
+    el("nav", { class: "dock-wrap", "aria-label": "Navigation" },
+      el("div", { class: "dock glass lg-dock", id: "dock" },
+        el("span", { class: "dock-pill", id: "dock-pill", "aria-hidden": "true" }),
+        DOCK_TABS.map((tab) => el("button", {
+          class: "dock-btn",
+          id: "tab-" + tab.id,
+          "aria-current": tab.id === view.page ? "page" : false,
+          onclick: () => switchTab(tab.id),
+        },
+          el("span", { html: ICON[tab.icon], style: "display:grid;place-items:center" }),
+          el("span", {}, tab.label()),
+          tab.id === "apis" && apiReady && el("span", { class: "dock-dot", "aria-hidden": "true" }),
+          tab.id === "prefs" && prefsCount > 0 && el("span", { class: "dock-count", "aria-hidden": "true" }, String(prefsCount > 9 ? "9+" : prefsCount)))))),
+  ];
+}
+
+function syncDockPill(animate) {
+  const dock = document.getElementById("dock");
+  const pill = document.getElementById("dock-pill");
+  if (!dock || !pill) return;
+  const idx = Math.max(0, DOCK_TABS.findIndex((t) => t.id === view.page));
+  const inner = dock.clientWidth - 10;
+  const wTab = inner / DOCK_TABS.length;
+  pill.style.width = wTab + "px";
+  if (animate && lastDockIdx !== idx) {
+    pill.style.transition = "none";
+    pill.style.transform = `translateX(${lastDockIdx * wTab}px)`;
+    void pill.offsetWidth;
+    pill.style.transition = "";
+  }
+  pill.style.transform = `translateX(${idx * wTab}px)`;
+  lastDockIdx = idx;
+}
 
 // --- the pages ---
 
@@ -331,9 +1245,10 @@ const ask = (who, from) => move({ page: who === "plan" ? "login" : "key", who, f
 const langs = () => ({ id: "lang", name: "language", value: state.lang, options: [["zh", "中文"], ["en", "English"]] });
 
 // Where the ball is on each page: how large, how far down its middle. 0: not there.
-const BALL = { hello: [264, 226], first: [128, 112], mic: [172, 142], talk: [104, 100], ready: [264, 226], home: [108, 78] };
+// ready: [264, 226] matches settings_window.rs BALL constant for the launch transition.
+const BALL = { hello: [264, 226], first: [124, 112], mic: [164, 140], talk: [104, 98], ready: [264, 226], home: [96, 70] };
 
-// --- API manager: only user-owned APIs; independent custom speech; one-click model discovery ---
+// --- API manager ---
 const apiProfiles = () => apiState?.profiles || [];
 const apiSpeech = () => apiState?.speech || { configured: false };
 const apiProtocolName = (p) => (p === "chat" ? "Chat Completions" : "Responses");
@@ -341,9 +1256,9 @@ const speechProtocolName = (p) => (p === "chat_audio" ? "Chat Audio" : "Audio Tr
 const apiBadge = (words, cls) => el("span", { class: "api-badge " + (cls || "") }, words);
 const apiButton = (words, onclick, more) => el("button", { class: "api-btn", onclick, ...more }, words);
 
-function openApis() {
+function openApis(resetList = true) {
   const from = view.setup ? "first" : "home";
-  apiState = null;
+  if (resetList || !apiState) apiState = null;
   view.apiDraft = null;
   view.voiceDraft = null;
   view.apiReport = null;
@@ -456,21 +1371,21 @@ function apiCard(p) {
   const report = view.apiReport && view.apiReport.id === p.id && !view.apiReport.draft ? view.apiReport : null;
   const health = report || p.lastTest;
   const buttons = [];
-  if (!p.isActive) buttons.push(apiButton("使用", () => { view.apiErr = ""; tell("apis", { action: "use", id: p.id }); }, { id: "api-use-" + p.id }));
+  if (!p.isActive) buttons.push(apiButton("使用", () => { view.apiErr = ""; tell("apis", { action: "use", id: p.id }); }, { id: "api-use-" + p.id, class: "api-btn pri" }));
   if (!p.isDefault) buttons.push(apiButton("设为默认", () => { view.apiErr = ""; tell("apis", { action: "default", id: p.id }); }, { id: "api-default-" + p.id }));
   buttons.push(apiButton(busy === "test:" + p.id ? "测试中…" : "测试连接", () => apiTestSaved(p), { id: "api-test-" + p.id, disabled: busy === "test:" + p.id || busy === "delete" }));
   buttons.push(apiButton("编辑", () => editApi(p), { id: "api-edit-" + p.id }));
   buttons.push(apiButton("删除", () => move({ apiDelete: p.id, apiErr: "" }), { id: "api-delete-" + p.id, class: "api-btn warn" }));
-  return el("div", { class: "api-card", id: "api-card-" + p.id },
+  return el("div", { class: "api-card" + (p.isActive ? " active-card" : ""), id: "api-card-" + p.id },
     el("div", { class: "api-title" }, el("strong", {}, p.name),
       p.isActive && apiBadge("使用中", "on"), p.isDefault && apiBadge("默认"),
       health && apiBadge(health.ok ? "已验证兼容" : "未通过能力测试", health.ok ? "good" : "bad")),
-    el("div", { class: "api-meta" }, "模型 ", p.model, " · ", apiProtocolName(p.protocol), " · 思考 ", p.effort === "none" ? "关闭" : ({ low: "低", medium: "中", high: "高" }[p.effort] || p.effort)),
-    el("div", { class: "api-meta", style: "user-select:text" }, p.baseUrl),
-    el("div", { class: "api-meta" }, p.hasKey ? "API Key 已加密保存" : "尚未保存 API Key"),
+    el("div", { class: "api-meta" }, p.model, " · ", apiProtocolName(p.protocol), " · 思考 ", p.effort === "none" ? "关闭" : ({ low: "低", medium: "中", high: "高" }[p.effort] || p.effort)),
+    el("div", { class: "api-url" }, p.baseUrl),
+    el("div", { class: "api-key-tag" }, icon("lock"), p.hasKey ? "API Key 已加密保存" : "尚未保存 API Key"),
     el("div", { class: "api-actions" }, buttons),
     view.apiDelete === p.id && el("div", { class: "api-confirm", role: "alert" },
-      el("span", { style: "flex:1" }, "删除此 API？仅清除它自己的配置和密钥，其它 API 不受影响。"),
+      el("span", { style: "flex:1" }, "删除此 API？仅清除它自己的配置和密钥。"),
       apiButton("取消", () => move({ apiDelete: "" }), { id: "api-delete-no" }),
       apiButton(busy === "delete" ? "删除中…" : "确认删除", () => { view.apiErr = ""; view.apiBusy = "delete"; tell("apis", { action: "delete", id: p.id }); draw(); }, { id: "api-delete-yes", class: "api-btn warn", disabled: busy === "delete" })),
     (report || (p.lastTest && view.apiReport && view.apiReport.id === p.id)) && apiReportView(report || p.lastTest));
@@ -480,16 +1395,18 @@ function apiSpeechCard() {
   const s = apiSpeech();
   const health = s.lastTest;
   return el("div", { class: "api-speech-card", id: "api-speech-card" },
-    el("div", { class: "api-title" }, el("strong", {}, "语音识别 API"),
+    el("div", { class: "api-title" },
+      el("strong", {}, "语音识别 API"),
       s.configured ? apiBadge("独立生效中", "on") : apiBadge("未配置"),
       health && apiBadge(health.ok ? "可用" : "不可用", health.ok ? "good" : "bad")),
-    el("div", { class: "api-meta" }, s.configured ? `模型 ${s.model} · ${speechProtocolName(s.protocol)}` : "自定义 API、Key、Model ID，与主视觉模型完全独立"),
-    s.configured && el("div", { class: "api-meta", style: "user-select:text" }, s.baseUrl),
-    s.configured && el("div", { class: "api-meta" }, s.hasKey ? "语音 API Key 已独立加密保存" : "尚未保存语音 API Key"),
-    el("div", { class: "api-actions" }, apiButton(s.configured ? "修改语音识别" : "配置语音识别", editSpeech, { id: "speech-config", class: s.configured ? "api-btn" : "api-btn pri" })));
+    el("div", { class: "api-meta" }, s.configured ? `${s.model} · ${speechProtocolName(s.protocol)}` : "自定义 API、Key、Model ID，与主视觉模型完全独立"),
+    s.configured && el("div", { class: "api-url" }, s.baseUrl),
+    s.configured && el("div", { class: "api-key-tag" }, icon("lock"), s.hasKey ? "语音 API Key 已独立加密保存" : "尚未保存语音 API Key"),
+    el("div", { class: "api-actions" },
+      apiButton(s.configured ? "修改语音识别" : "配置语音识别", editSpeech, { id: "speech-config", class: s.configured ? "api-btn pri" : "api-btn solid" })));
 }
 
-function apiModelPicker(target, d, prefix, focused) {
+function apiModelPicker(target, d, prefix) {
   const list = view.apiModelsTarget === target ? view.apiModels : [];
   return el("div", { class: "api-model-tools" },
     el("div", { class: "api-model-row" },
@@ -497,7 +1414,7 @@ function apiModelPicker(target, d, prefix, focused) {
       el("span", { class: "api-hint", style: "margin:0" }, "GET /models")),
     view.apiModelsError && view.apiModelsTarget === target && el("div", { class: "api-models-msg bad", role: "alert", id: prefix + "-models-error" }, view.apiModelsError),
     list.length > 0 && el("div", { class: "api-models-ok", id: prefix + "-models-result" },
-      el("div", { class: "api-hint", style: "color:var(--ink)" }, `已获取 ${list.length} 个模型，点选即可填入 Model ID：`),
+      el("div", { class: "api-hint", style: "color:var(--green-ink);margin:0" }, `已获取 ${list.length} 个模型，点选即可填入 Model ID：`),
       el("select", { class: "api-input", id: prefix + "-model-pick", style: "margin-top:6px", "aria-label": "选择可用模型", onchange: (ev) => { if (ev.target.value) { d.model = ev.target.value; draw(); } } },
         el("option", { value: "", disabled: true, selected: !list.includes(d.model) }, "请选择可用模型"),
         ...list.map((m) => el("option", { value: m, selected: m === d.model }, m)))));
@@ -505,160 +1422,266 @@ function apiModelPicker(target, d, prefix, focused) {
 
 function apiEditor() {
   const d = view.apiDraft;
-  if (!d) { move({ page: "apis" }); return []; }
+  if (!d) { move({ page: "apis" }); return { stage: [] }; }
   const busy = !!view.apiBusy || !!view.apiModelsBusy;
-  const textInput = (key, id, type, placeholder, attrs) => el("input", { class: "api-input", id, type: type || "text", placeholder, value: d[key] || "", autocomplete: "off", spellcheck: "false", ...(attrs || {}), oninput: (ev) => { d[key] = ev.target.value; if (view.apiErr) { view.apiErr = ""; } } });
+  const textInput = (key, id, type, placeholder, attrs) => el("input", { class: "api-input", id, type: type || "text", placeholder, value: d[key] || "", autocomplete: "off", spellcheck: "false", ...(attrs || {}), oninput: (ev) => { d[key] = ev.target.value; if (view.apiErr) view.apiErr = ""; } });
   const select = el("select", { class: "api-input", id: "api-protocol", onchange: (ev) => { d.protocol = ev.target.value; draw(); } },
     el("option", { value: "responses", selected: d.protocol === "responses" }, "OpenAI Responses API"),
     el("option", { value: "chat", selected: d.protocol === "chat" }, "OpenAI Chat Completions API"));
-  const effort = el("select", { class: "api-input", id: "api-effort", "aria-label": "思考强度", onchange: (ev) => { d.effort = ev.target.value; } },
+  const effort = el("select", { class: "api-input", id: "api-effort", "aria-label": "思考强度", onchange: (ev) => { d.effort = ev.target.value; draw(); } },
     el("option", { value: "none", selected: d.effort === "none" }, "关闭（推荐：只识别画面，直接执行）"),
     el("option", { value: "low", selected: d.effort === "low" }, "低（浅思考）"),
     el("option", { value: "medium", selected: d.effort === "medium" }, "中（平衡）"),
     el("option", { value: "high", selected: d.effort === "high" }, "高（更多推理，较慢、费用更高）"));
-  const chatReasoning = el("select", { class: "api-input", id: "api-chat-reasoning", "aria-label": "Chat 思考参数格式", onchange: (ev) => { d.chatReasoning = ev.target.value; } },
+  const chatReasoning = el("select", { class: "api-input", id: "api-chat-reasoning", "aria-label": "Chat 思考参数格式", onchange: (ev) => { d.chatReasoning = ev.target.value; draw(); } },
     el("option", { value: "reasoning_effort", selected: d.chatReasoning === "reasoning_effort" }, "reasoning_effort（OpenAI 风格，通用）"),
     el("option", { value: "enable_thinking", selected: d.chatReasoning === "enable_thinking" }, "enable_thinking（Qwen / DashScope 兼容）"),
     el("option", { value: "thinking_type", selected: d.chatReasoning === "thinking_type" }, "thinking.type（DeepSeek / 火山等）"),
     el("option", { value: "omit", selected: d.chatReasoning === "omit" }, "不发送（模型默认，不保证关闭）"));
   const save = go(view.apiBusy === "save" ? "保存中…" : "保存配置", apiSaveDraft, { id: "api-save" });
   save.disabled = busy;
-  const test = go(view.apiBusy === "test" ? "测试中（可能需几十秒）…" : "测试连接与能力", apiTestDraft, { id: "api-test", class: "go plain" });
+  const test = go(view.apiBusy === "test" ? "测试中…" : "测试连接与能力", apiTestDraft, { id: "api-test", class: "go plain" });
   test.disabled = busy;
-  return [
-    el("div", { class: "api-head", style: "margin-top:2px" }, el("h1", {}, d.id ? "编辑 API" : "添加 API")),
-    el("div", { class: "api-form" },
-      el("label", { class: "api-label", for: "api-name" }, "API 名称 ", el("b", {}, "*")),
-      textInput("name", "api-name", "text", "例如：我的中转站", { maxlength: 64 }),
-      el("label", { class: "api-label", for: "api-url" }, "API Base URL ", el("b", {}, "*")),
-      textInput("baseUrl", "api-url", "url", "例如：https:" + "//example.com/v1", { inputmode: "url" }),
-      el("div", { class: "api-hint" }, "所有服务都走同一套自定义配置，不再有内置服务商。地址填到 /v1 这一层；远程必须 HTTPS。"),
-      el("label", { class: "api-label", for: "api-key" }, "API Key ", d.hasKey ? "" : el("b", {}, "*")),
-      textInput("key", "api-key", "password", d.hasKey ? "已加密保存；留空表示不修改" : "粘贴该服务的 API Key", { autocomplete: "new-password" }),
-      el("div", { class: "api-hint" }, "可先填地址和 Key，再点下方“一键获取可用模型”。Key 只进 Windows DPAPI 独立加密槽，不写入配置、日志或页面状态。"),
-      el("label", { class: "api-label", for: "api-model" }, "Model ID ", el("b", {}, "*")),
-      textInput("model", "api-model", "text", "手动填写，或从下方列表选择", { maxlength: 200 }),
-      apiModelPicker("visual", d, "api"),
-      el("label", { class: "api-label", for: "api-protocol" }, "主模型 API 协议"),
-      select,
-      el("div", { class: "api-hint" }, "Responses 与 Chat Completions 都会转换为 AsterHand 的屏幕操作工具协议，并检查图片、工具调用、SSE、多轮与结构化指令。"),
-      el("label", { class: "api-label", for: "api-effort" }, "思考强度（识别画面时也一样）"),
-      effort,
-      el("div", { class: "api-hint" }, d.effort === "none" ? "已关闭：主步骤和首步规划都不额外思考，只依据截图判断并直接返回操作，通常最快、最省 token。" : "当前强度会同时用于主步骤和首步规划。只做屏幕识别与操作时建议选“关闭”。"),
-      d.protocol === "chat" && [
-        el("label", { class: "api-label", for: "api-chat-reasoning" }, "Chat 思考参数格式"),
-        chatReasoning,
-        el("div", { class: "api-hint" }, d.chatReasoning === "reasoning_effort" ? `关闭时实际发送 reasoning_effort: "none"；其它强度发送对应值。` : d.chatReasoning === "enable_thinking" ? `关闭时实际发送 enable_thinking: false；选择低/中/高时只发送 enable_thinking: true（该格式本身没有分级）。` : d.chatReasoning === "thinking_type" ? `关闭时实际发送 thinking: {"type":"disabled"}；低/中/高发送 {"type":"enabled"}（无分级）。` : "不发送思考参数，由模型自行决定，因此无法保证关闭思考。若服务不识别所选格式，请改选它的兼容格式。"),
-      ],
+  return {
+    topTitle: d.id ? "编辑 API" : "添加 API",
+    stageClass: "with-top with-action",
+    stage: [
+      secLabel("连接信息"),
+      el("div", { class: "form-card" },
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "api-name" }, "API 名称 ", el("b", {}, "*")),
+          textInput("name", "api-name", "text", "例如：我的中转站", { maxlength: 64 })),
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "api-url" }, "API Base URL ", el("b", {}, "*")),
+          textInput("baseUrl", "api-url", "url", "例如：https:" + "//example.com/v1", { inputmode: "url" }),
+          el("div", { class: "api-hint" }, "地址填到 /v1 这一层；远程服务必须使用 HTTPS。")),
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "api-key" }, "API Key ", d.hasKey ? "" : el("b", {}, "*")),
+          textInput("key", "api-key", "password", d.hasKey ? "已加密保存；留空表示不修改" : "粘贴该服务的 API Key", { autocomplete: "new-password" }),
+          el("div", { class: "api-hint" }, "仅写入 Windows DPAPI 独立加密槽，不进配置、日志或页面状态。"))),
+      secLabel("模型"),
+      el("div", { class: "form-card" },
+        el("label", { class: "api-label", for: "api-model" }, "Model ID ", el("b", {}, "*")),
+        textInput("model", "api-model", "text", "手动填写，或点击下方一键获取", { maxlength: 200 }),
+        apiModelPicker("visual", d, "api")),
+      secLabel("协议与推理"),
+      el("div", { class: "form-card" },
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "api-protocol" }, "主模型 API 协议"),
+          select,
+          el("div", { class: "api-hint" }, "自动适配为 AsterHand 屏幕操作工具协议，并检测视觉、工具调用、SSE 与多轮回传。")),
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "api-effort" }, "思考强度（识别画面时同步生效）"),
+          effort,
+          el("div", { class: "api-hint" }, d.effort === "none" ? "已关闭：主步骤和首步规划都不额外思考，响应最快、最省 token。" : "当前强度同时用于主步骤和首步规划；纯画面操作建议关闭。")),
+        d.protocol === "chat" && el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "api-chat-reasoning" }, "Chat 思考参数格式"),
+          chatReasoning,
+          el("div", { class: "api-hint" }, d.chatReasoning === "reasoning_effort" ? `关闭时发送 reasoning_effort: "none"；其它强度发送对应值。` : d.chatReasoning === "enable_thinking" ? `关闭时发送 enable_thinking: false；开启时发送 true（无分级）。` : d.chatReasoning === "thinking_type" ? `关闭时发送 thinking: {"type":"disabled"}；开启发送 {"type":"enabled"}。` : "不发送思考参数，由模型自行决定。"))),
       view.apiErr && el("div", { class: "api-err", id: "api-error", role: "alert" }, view.apiErr),
       view.apiReport && apiReportView(view.apiReport),
-      el("div", { class: "api-foot" }, test, save),
-      el("div", { class: "api-hint", style: "margin-top:7px" }, "保存后立即作为当前 API 使用。模型列表来自该地址的 GET /models；也可随时手动输入其它模型 ID。"),
-    ),
-  ];
+      el("div", { class: "api-hint", style: "padding:0 12px" }, "保存后立即作为当前 API 使用；可随时在下方悬浮栏测试或保存。"),
+    ],
+    floatingBottom: [
+      pblurBottom(),
+      el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, test, save)),
+    ],
+  };
 }
 
 function apiSpeechEditor() {
   const d = view.voiceDraft;
-  if (!d) { move({ page: "apis" }); return []; }
+  if (!d) { move({ page: "apis" }); return { stage: [] }; }
   const busy = !!view.apiBusy || !!view.apiModelsBusy;
   const textInput = (key, id, type, placeholder, attrs) => el("input", { class: "api-input", id, type: type || "text", placeholder, value: d[key] || "", autocomplete: "off", spellcheck: "false", ...(attrs || {}), oninput: (ev) => { d[key] = ev.target.value; if (view.voiceErr) view.voiceErr = ""; } });
-  const select = el("select", { class: "api-input", id: "speech-protocol", onchange: (ev) => { d.protocol = ev.target.value; } },
+  const select = el("select", { class: "api-input", id: "speech-protocol", onchange: (ev) => { d.protocol = ev.target.value; draw(); } },
     el("option", { value: "transcriptions", selected: d.protocol === "transcriptions" }, "OpenAI Audio Transcriptions"),
     el("option", { value: "chat_audio", selected: d.protocol === "chat_audio" }, "Chat Completions Audio"));
   const save = go(view.apiBusy === "saveVoice" ? "保存中…" : "保存语音配置", speechSaveDraft, { id: "speech-save" });
   save.disabled = busy;
-  return [
-    el("div", { class: "api-head", style: "margin-top:2px" }, el("h1", {}, "语音识别 API")),
-    el("div", { class: "api-form" },
-      el("div", { class: "api-hint", style: "margin-top:2px;color:var(--ink)" }, "独立的自定义语音转写后端：不复用任何主视觉 API 的地址或 Key，切换视觉模型也不影响语音识别。"),
-      el("label", { class: "api-label", for: "speech-url" }, "API Base URL ", el("b", {}, "*")),
-      textInput("baseUrl", "speech-url", "url", "例如你的语音服务兼容地址", { inputmode: "url" }),
-      el("label", { class: "api-label", for: "speech-key" }, "API Key ", d.hasKey ? "" : el("b", {}, "*")),
-      textInput("key", "speech-key", "password", d.hasKey ? "已独立加密保存；留空表示不修改" : "粘贴语音服务的 API Key", { autocomplete: "new-password" }),
-      el("div", { class: "api-hint" }, "可先填地址和 Key，一键获取该 API 的可用模型并选择；Key 保存在独立的 DPAPI 槽位，与主视觉 API 完全隔离。"),
-      el("label", { class: "api-label", for: "speech-model" }, "语音 Model ID ", el("b", {}, "*")),
-      textInput("model", "speech-model", "text", "例如：whisper-1、qwen3-asr-flash", { maxlength: 200 }),
-      apiModelPicker("speech", d, "speech"),
-      el("label", { class: "api-label", for: "speech-protocol" }, "语音 API 协议"),
-      select,
-      el("div", { class: "api-hint" }, d.protocol === "chat_audio" ? "POST {Base URL}/chat/completions：发送 base64 WAV 的 input_audio 消息，读取 choices[].message.content。适用于支持 Chat 音频输入的模型（如 qwen3-asr-flash）。" : "POST {Base URL}/audio/transcriptions：multipart 上传 speech.wav + model，读取 JSON text。适用于 Whisper 等 OpenAI Audio Transcriptions 兼容服务。"),
+  return {
+    topTitle: "语音识别 API",
+    stageClass: "with-top with-action",
+    stage: [
+      el("p", { class: "page-sub", style: "margin:0 4px 10px" }, "独立的自定义语音转写后端，不复用任何主视觉 API 的地址或 Key。"),
+      secLabel("连接信息"),
+      el("div", { class: "form-card" },
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "speech-url" }, "API Base URL ", el("b", {}, "*")),
+          textInput("baseUrl", "speech-url", "url", "例如你的语音服务兼容地址", { inputmode: "url" })),
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "speech-key" }, "API Key ", d.hasKey ? "" : el("b", {}, "*")),
+          textInput("key", "speech-key", "password", d.hasKey ? "已独立加密保存；留空表示不修改" : "粘贴语音服务的 API Key", { autocomplete: "new-password" }),
+          el("div", { class: "api-hint" }, "保存在独立的 DPAPI 槽位，与主视觉 API 完全隔离。"))),
+      secLabel("语音模型与协议"),
+      el("div", { class: "form-card" },
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "speech-model" }, "语音 Model ID ", el("b", {}, "*")),
+          textInput("model", "speech-model", "text", "例如：whisper-1、qwen3-asr-flash", { maxlength: 200 }),
+          apiModelPicker("speech", d, "speech")),
+        el("div", { class: "form-group" },
+          el("label", { class: "api-label", for: "speech-protocol" }, "语音 API 协议"),
+          select,
+          el("div", { class: "api-hint" }, d.protocol === "chat_audio" ? "POST {Base URL}/chat/completions：发送 base64 WAV 的 input_audio，读取 choices[].message.content。" : "POST {Base URL}/audio/transcriptions：multipart 上传 speech.wav + model，读取 JSON text。"))),
       view.voiceErr && el("div", { class: "api-err", id: "speech-error", role: "alert" }, view.voiceErr),
-      el("div", { class: "api-foot" }, save),
-      el("div", { class: "api-hint", style: "margin-top:7px" }, "保存后立即作为按住说话时的语音识别后端；重启后仍保留。若不配置，主视觉与文字输入仍可使用。"),
-    ),
-  ];
+      el("div", { class: "api-hint", style: "padding:0 12px" }, "保存后立即作为按住说话的语音识别后端；未配置时文字输入与画面操作仍可使用。"),
+    ],
+    floatingBottom: [
+      pblurBottom(),
+      el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, save)),
+    ],
+  };
+}
+
+function heroStatusText() {
+  if (state.use === "custom") return state.apiModel || w("noApiYet");
+  if (gpt()) return state.acc[state.gpt] ? name(state.gpt) : w("connect");
+  if (state.use === "aliyun") return state.acc.aliyun ? name("aliyun") : w("connect");
+  return state.acc.deepseek ? "DeepSeek" : w("connect");
 }
 
 const PAGES = {
-  hello: () => [
-    space(330),
-    el("h1", { class: "center" }, "AsterHand"),
-    el("div", { style: "display:grid;place-items:center;margin-top:26px" }, seg(langs())),
-    el("div", { class: "end" }, next(w("next"), any() ? "mic" : "first")),
-  ],
+  hello: () => ({
+    stageClass: "fixed",
+    stage: [
+      space(316),
+      el("h1", { class: "center", style: "font-size:30px" }, "AsterHand"),
+      el("div", { style: "display:grid;place-items:center;margin-top:22px" }, seg(langs(), true)),
+    ],
+    floatingBottom: [
+      el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, next(w("next"), any() ? "mic" : "first"))),
+    ],
+  }),
 
-  first: () => [
-    space(140),
-    el("h1", { class: "center" }, w("connectTitle")),
-    el("div", { class: "rows", style: "margin-top:24px" },
-      el("button", { class: "row", id: "f-custom", onclick: openApis }, el("span", { class: "fill" }, "添加自定义 API"), el("span", { class: "note" }, "视觉 + 语音"), icon("more")),
-      ["deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") }, el("span", { class: "fill" }, name(who)), icon("more")))),
-    el("div", { class: "end" }, dots(0)),
-  ],
+  first: () => ({
+    stageClass: "fixed with-top",
+    stage: [
+      space(114),
+      el("h1", { class: "center", style: "margin-bottom:18px" }, w("connectTitle")),
+      el("div", { class: "card" },
+        el("button", { class: "row has-ico", id: "f-custom", onclick: () => openApis(true) },
+          badgeIcon("spark", "blue"),
+          el("span", { class: "fill" }, "添加自定义 API"),
+          el("span", { class: "note" }, "视觉 + 语音"),
+          icon("more")),
+        ["deepseek", "plan", "api"].map((who) => el("button", { class: "row", id: "f-" + who, onclick: () => ask(who, "first") },
+          el("span", { class: "fill" }, name(who)), icon("more")))),
+    ],
+    floatingBottom: [
+      el("div", { class: "action-dock-wrap", style: "bottom:18px" }, dots(0)),
+    ],
+  }),
 
-  mic: () => [
-    space(196),
-    el("h1", { class: "center" }, w("mic")),
-    el("div", { class: "said", id: "quiet" }),
-    mics(),
-    el("div", { class: "end" }, space(14), next(w("next"), "talk"), dots(1)),
-  ],
+  mic: () => ({
+    stageClass: "with-top with-action",
+    stage: [
+      space(146),
+      el("h1", { class: "center" }, w("mic")),
+      el("div", { class: "said-inline", id: "quiet" }),
+      space(8),
+      mics(),
+    ],
+    floatingBottom: [
+      pblurBottom(),
+      el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, next(w("next"), "talk")), dots(1)),
+    ],
+  }),
 
-  talk: () => [
-    space(120),
-    el("h1", { class: "center", style: "margin-bottom:22px" }, w("way")),
-    tiles(),
-    el("div", { class: "rows", style: "margin-top:14px;border-top-color:transparent" }, hotkey()),
-    el("div", { class: "end" }, next(w("next"), "ready"), dots(2)),
-  ],
+  talk: () => ({
+    stageClass: "fixed with-top with-action",
+    stage: [
+      space(96),
+      el("h1", { class: "center", style: "margin-bottom:18px" }, w("way")),
+      tiles(),
+      space(14),
+      el("div", { class: "card" }, hotkey(true)),
+    ],
+    floatingBottom: [
+      el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, next(w("next"), "ready")), dots(2)),
+    ],
+  }),
 
-  ready: () => [
-    space(330),
-    el("h1", { class: "center", style: "display:flex;justify-content:center;align-items:center;gap:10px;font-size:24px" }, state.talk.mode === "key" ? w("tryKey")(el("span", { class: "keys" }, kbd(state.talk.name))) : w("tryOpen")),
-    el("div", { class: "end" }, next(w("start")), dots(3)),
-  ],
+  ready: () => ({
+    stageClass: "fixed with-top with-action",
+    stage: [
+      space(276),
+      el("h1", { class: "center", style: "display:flex;justify-content:center;align-items:center;gap:10px;font-size:23px" }, state.talk.mode === "key" ? w("tryKey")(el("span", { class: "keys" }, kbd(state.talk.name))) : w("tryOpen")),
+    ],
+    floatingBottom: [
+      el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, next(w("start"))), dots(3)),
+    ],
+  }),
 
-  home: () => [
-    space(90),
-    el("div", { class: "said", role: "status" }, view.said && el("span", {}, view.said)),
-    el("div", { class: "rows close", style: "margin-top:4px" },
-      state.rows.filter((r) => r.id !== "pointer").map(choice), ...(state.use === "aliyun" || state.use === "custom" ? [] : [choice(ways())]), hotkey(), micRow(), state.rows.filter((r) => r.id === "pointer").map(choice),
-      choice({ id: "autostart", name: "autostart", value: state.autostart ? "on" : "off", options: [["off", "off"], ["on", "autostartOn"]] }),
-      state.prefs && el("button", { class: "row", id: "prefs", onclick: () => move({ page: "prefs" }) }, el("span", {}, w("prefs")), el("span", { class: "note" }, state.prefs.lines.length || ""), icon("more")),
-      ...(state.use === "custom" ? [] : [el("button", { class: "row", id: "account", onclick: () => move({ page: "account", look: state.use }) }, el("span", {}, w("account")), el("span", { class: "note" }, gpt() ? (state.acc[state.gpt] ? name(state.gpt) : w("connect")) : state.use === "aliyun" ? (state.acc.aliyun ? name("aliyun") : w("connect")) : state.acc.deepseek ? w("connected") : w("connect")), icon("more"))]),
-      el("button", { class: "row", id: "apis", onclick: openApis }, el("span", {}, "API 管理"), el("span", { class: "note", style: "max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, state.use === "custom" ? state.apiModel : "多模型切换"), icon("more")),
-      el("div", { class: "row" }, el("span", { class: "fill", style: "flex:1" }, w("language")), seg(langs()))),
-    el("div", { class: "foot" }, sure("reset", "resetSure", "restore", () => { tell("reset"); say(w("restored")); }) || [text(w("reset"), () => move({ sure: "reset" }), { id: "reset" }), el("span", { style: "flex:1" }), text(w("agent"), () => { tell("agent"); say(w("copied")); }, { id: "agent" })]),
-    micList(),
-  ],
+  home: () => ({
+      stageClass: "with-dock",
+      stage: [
+        el("div", { class: "hero-card" },
+          el("div", { class: "hero-name" }, "AsterHand")),
+        secLabel(w("secVoice")),
+        el("div", { class: "card" },
+          state.rows.filter((r) => r.id !== "pointer").map(choice),
+          ...(state.use === "aliyun" || state.use === "custom" ? [] : [choice(ways())]),
+          hotkey(true),
+          micRow(),
+          state.rows.filter((r) => r.id === "pointer").map(choice)),
+        secLabel(w("secSystem")),
+        el("div", { class: "card" },
+          autostartRow(),
+          el("button", { class: "row has-ico", id: "apis", onclick: () => openApis(false) },
+            badgeIcon("spark", "blue"),
+            el("span", { class: "fill" }, "API 管理"),
+            el("span", { class: "note", style: "max-width:155px" }, state.use === "custom" ? (state.apiModel || w("noApiYet")) : w("apiSwitchHint")),
+            icon("more")),
+          state.prefs && el("button", { class: "row has-ico", id: "prefs", onclick: () => move({ page: "prefs" }) },
+            badgeIcon("sliders", "orange"),
+            el("span", { class: "fill" }, w("prefs")),
+            el("span", { class: "note" }, state.prefs.lines.length ? String(state.prefs.lines.length) : ""),
+            icon("more")),
+          ...(state.use === "custom" ? [] : [el("button", { class: "row has-ico", id: "account", onclick: () => move({ page: "account", look: state.use }) },
+            badgeIcon("user", "slate"),
+            el("span", { class: "fill" }, w("account")),
+            el("span", { class: "note" }, gpt() ? (state.acc[state.gpt] ? name(state.gpt) : w("connect")) : state.use === "aliyun" ? (state.acc.aliyun ? name("aliyun") : w("connect")) : state.acc.deepseek ? w("connected") : w("connect")),
+            icon("more"))]),
+          choice(themes()),
+          choice(langs())),
+        el("div", { class: "util-bar" + (view.sure === "reset" ? " confirming" : "") },
+          sure("reset", "resetSure", "restore", () => { tell("reset"); say(w("restored")); }) || [
+            text(w("reset"), () => move({ sure: "reset" }), { id: "reset" }),
+            el("span", { style: "flex:1" }),
+            text(w("agent"), () => { tell("agent"); say(w("copied")); }, { id: "agent", class: "txt blue" }),
+          ]),
+      ],
+      overlays: micList(),
+    }),
 
   apis: () => {
-    const head = el("div", { class: "api-head" }, el("h1", {}, "API 管理"), apiButton("+ 添加 API", () => editApi(null), { id: "api-add", class: "api-btn pri", style: "min-height:36px;line-height:36px" }));
+    const addBtn = el("button", { class: "api-add-btn", id: "api-add", onclick: () => editApi(null) }, "+ 添加 API");
+    const setupMode = view.setup;
     if (!apiState || apiState.error) {
-      return [space(30), el("h1", {}, "API 管理"), el("div", { class: "api-err", role: "alert", style: "margin-top:24px" }, apiState?.error ? "无法读取 API 配置：" + apiState.error : "正在读取已保存的 API…")];
+      return {
+        stageClass: (setupMode ? "with-top" : "with-dock"),
+        stage: [
+          el("div", { class: "page-head" }, el("h1", {}, "API 管理"), addBtn),
+          el("div", { class: apiState?.error ? "api-err" : "empty-card", role: apiState?.error ? "alert" : "status", style: "margin-top:16px" }, apiState?.error ? "无法读取 API 配置：" + apiState.error : "正在读取已保存的 API…"),
+        ],
+      };
     }
     const profiles = apiProfiles();
-    return [
-      head,
-      el("div", { class: "api-hint", style: "margin-top:5px;flex:none" }, "所有服务均由你自行添加，没有内置服务商。可保存多个 API、随时切换；每个 API 的地址、Key、模型和协议互不影响。"),
-      view.apiErr && el("div", { class: "api-err", role: "alert", style: "flex:none" }, view.apiErr),
-      el("div", { class: "api-wrap" },
-        profiles.length === 0 && el("p", { class: "api-hint", style: "margin-top:24px" }, "还没有 API 配置。点击右上角“添加 API”开始。"),
-        ...profiles.map(apiCard)),
-      apiSpeechCard(),
-      view.setup && el("div", { style: "display:flex;justify-content:center;flex:none;margin-top:4px" }, text("稍后再设置，先返回", () => move({ page: "first" }), { id: "api-later" })),
-    ];
+    return {
+      stageClass: setupMode ? "with-top" : "with-dock",
+      stage: [
+        el("div", { class: "page-head" }, el("h1", {}, "API 管理"), addBtn),
+        el("p", { class: "page-sub" }, "所有服务均由你自行添加，没有内置服务商。可保存多个 API、随时切换，密钥独立加密保存。"),
+        view.apiErr && el("div", { class: "api-err", role: "alert" }, view.apiErr),
+        secLabel(w("secVisualApi")),
+        el("div", { class: "api-stack" },
+          profiles.length === 0 && el("div", { class: "empty-card" }, "还没有 API 配置。点击右上角“+ 添加 API”开始接入你的视觉模型。"),
+          ...profiles.map(apiCard)),
+        secLabel(w("secSpeechApi")),
+        apiSpeechCard(),
+        setupMode && el("div", { style: "display:flex;justify-content:center;margin-top:14px" }, text("稍后再设置，先返回", () => move({ page: "first" }), { id: "api-later" })),
+      ],
+    };
   },
 
   "api-edit": () => apiEditor(),
@@ -667,66 +1690,81 @@ const PAGES = {
 
   prefs: () => {
     const p = state.prefs, send = () => tell("prefs", { text: p.lines.join("\n") });
-    // as long as all of it together may be
     const room = (l) => p.most - p.lines.join("\n").length + (l ? l.length : -1);
     const row = (l, i) => {
       const e = el("div", { class: "line" + (fresh === "l-" + i ? " fresh" : "") },
-        el("input", { value: l, id: "l-" + i, "aria-label": w("prefs"), maxlength: room(l), spellcheck: "false", onchange: (ev) => { const text = ev.target.value.trim(); p.lines.splice(i, 1, ...(text ? [text] : [])); send(); draw(); }, onkeydown: (ev) => ev.key === "Enter" && !ev.isComposing && ev.target.blur() }),
+        el("input", { value: l, id: "l-" + i, "aria-label": w("prefs"), maxlength: room(l), spellcheck: "false", onchange: (ev) => { const txt = ev.target.value.trim(); p.lines.splice(i, 1, ...(txt ? [txt] : [])); send(); draw(); }, onkeydown: (ev) => ev.key === "Enter" && !ev.isComposing && ev.target.blur() }),
         el("button", { class: "ico", "aria-label": w("drop"), onclick: () => { e.classList.add("gone"); setTimeout(() => { p.lines.splice(i, 1); send(); draw(); }, 220); } }, icon("drop")));
       return e;
     };
     const add = (ev) => {
-      const text = ev.target.value.trim();
-      // what is still open the user has to fill in first
-      if (ev.key !== "Enter" || ev.isComposing || !text || text.includes("…")) return;
-      put(text);
+      const txt = ev.target.value.trim();
+      if (ev.key !== "Enter" || ev.isComposing || !txt || txt.includes("…")) return;
+      put(txt);
       document.getElementById("add")?.focus();
     };
-    const put = (text) => {
-      p.lines.push(text);
+    const put = (txt) => {
+      p.lines.push(txt);
       send();
       fresh = "l-" + (p.lines.length - 1);
       draw();
       fresh = "";
-      document.querySelector(".lines").scrollTop = 1e6;
+      document.getElementById("stage").scrollTop = 1e6;
     };
-    const idea = ([name, text]) => el("button", { class: "idea", onclick: () => {
-      const at = text.indexOf("…"), add = document.getElementById("add");
-      if (at < 0) return put(text);
-      // the user writes the rest of it
-      add.value = text;
-      add.focus();
-      add.setSelectionRange(at, at + 1);
-      document.querySelector(".lines").scrollTop = 1e6;
-    } }, name);
-    const ideas = w("ideas").filter(([, text]) => !p.lines.some((l) => { const [a, b] = text.split("…"); return b === undefined ? l === text : l.startsWith(a) && l.endsWith(b); }) && text.length < room());
-    return [
-      el("h1", {}, w("prefs")),
-      el("div", { class: "lines" }, p.lines.map(row), room() > 0 && el("div", { class: "line" }, el("input", { id: "add", placeholder: w("add"), "aria-label": w("add"), maxlength: room(), spellcheck: "false", onkeydown: add }))),
-      ideas.length > 0 && el("div", { class: "ideas" }, ideas.map(idea)),
-      el("div", { class: "foot", style: "margin-top:14px" }, sure("clear-prefs", "sureP", "clear", () => { p.lines = []; send(); }) || sure("clear-log", "sureL", "clear", () => { p.log = false; tell("forget"); }) || [p.lines.length > 0 && text(w("clearPrefs"), () => move({ sure: "clear-prefs" }), { id: "clear-prefs" }), el("span", { style: "flex:1" }), p.log && text(w("clearLog"), () => move({ sure: "clear-log" }), { id: "clear-log" })]),
-    ];
+    const idea = ([label, txt]) => el("button", { class: "idea", onclick: () => {
+      const at = txt.indexOf("…"), input = document.getElementById("add");
+      if (at < 0) return put(txt);
+      input.value = txt;
+      input.focus();
+      input.setSelectionRange(at, at + 1);
+    } }, "+ " + label);
+    const ideas = w("ideas").filter(([, txt]) => !p.lines.some((l) => { const [a, b] = txt.split("…"); return b === undefined ? l === txt : l.startsWith(a) && l.endsWith(b); }) && txt.length < room());
+    const confirming = view.sure === "clear-prefs" || view.sure === "clear-log";
+    return {
+      stageClass: "with-dock",
+      stage: [
+        el("div", { class: "page-head" }, el("h1", {}, w("prefs"))),
+        el("p", { class: "page-sub" }, w("prefsSub")),
+        secLabel(w("secPrefsList")),
+        el("div", { class: "card" },
+          el("div", { class: "lines" },
+            p.lines.map(row),
+            room() > 0 && el("div", { class: "line" }, el("input", { id: "add", placeholder: w("add"), "aria-label": w("add"), maxlength: room(), spellcheck: "false", onkeydown: add })))),
+        ideas.length > 0 && [secLabel(w("secPrefsIdeas")), el("div", { class: "ideas" }, ideas.map(idea))],
+        (p.lines.length > 0 || p.log || confirming) && el("div", { class: "util-bar" + (confirming ? " confirming" : "") },
+          sure("clear-prefs", "sureP", "clear", () => { p.lines = []; send(); }) ||
+          sure("clear-log", "sureL", "clear", () => { p.log = false; tell("forget"); }) || [
+            p.lines.length > 0 && text(w("clearPrefs"), () => move({ sure: "clear-prefs" }), { id: "clear-prefs" }),
+            el("span", { style: "flex:1" }),
+            p.log && text(w("clearLog"), () => move({ sure: "clear-log" }), { id: "clear-log" }),
+          ]),
+      ],
+    };
   },
 
   account: () => {
     const aliyun = view.look === "aliyun", mine = view.look === "gpt", plan = mine && state.gpt === "plan";
     const who = aliyun ? "aliyun" : mine ? state.gpt : "deepseek";
     const there = !!state.acc[who];
-    return [
-      el("h1", {}, aliyun ? name("aliyun") : mine ? "GPT" : "DeepSeek"),
-      el("div", { class: "rows", style: "margin-top:20px" },
-        aliyun
-          ? accountRow("aliyun", state.use === "aliyun" && there, there, () => (there ? state.use !== "aliyun" && choose("use", "aliyun", "", "aliyun") : ask("aliyun", "account")))
-          : mine
-          ? ["plan", "api"].map((x) => accountRow(x, state.gpt === x && state.acc[x], state.acc[x], () => (state.acc[x] ? state.gpt !== x && choose("gpt", x, "", x) : ask(x, "account"))))
-          : accountRow("deepseek", state.use === "deepseek" && there, there, () => there || ask("deepseek", "account")),
-        plan && there && el("button", { class: "row", id: "switch-plan", onclick: () => ask("plan", "account") }, el("span", { class: "fill" }, w("switchPlan")), icon("more")),
-        plan && there && el("button", { class: "row", id: "voice", onclick: () => move({ page: "voice" }) }, el("span", {}, w("hears")), el("span", { class: "note" }, state.voice ? name(state.voice) : w("off")), icon("more")),
-        !mine && !aliyun && there && balance && el("div", { class: "row" }, el("span", { class: "fill" }, w("balance")), el("span", { class: "note" }, balance))),
-      there && el("div", { class: "low" },
-        plan ? text(w("usage"), () => tell("open", { what: "usage" })) : text(w("swap"), () => ask(who, "account")),
-        text(w(plan ? "out" : "cut"), () => tell("cut", { who }), { id: "cut" })),
-    ];
+    return {
+      topTitle: aliyun ? name("aliyun") : mine ? "GPT" : "DeepSeek",
+      stageClass: "with-top",
+      stage: [
+        el("div", { class: "card", style: "margin-top:8px" },
+          aliyun
+            ? accountRow("aliyun", state.use === "aliyun" && there, there, () => (there ? state.use !== "aliyun" && choose("use", "aliyun", "", "aliyun") : ask("aliyun", "account")))
+            : mine
+            ? ["plan", "api"].map((x) => accountRow(x, state.gpt === x && state.acc[x], state.acc[x], () => (state.acc[x] ? state.gpt !== x && choose("gpt", x, "", x) : ask(x, "account"))))
+            : accountRow("deepseek", state.use === "deepseek" && there, there, () => there || ask("deepseek", "account")),
+          plan && there && el("button", { class: "row", id: "switch-plan", onclick: () => ask("plan", "account") }, el("span", { class: "fill" }, w("switchPlan")), icon("more")),
+          plan && there && el("button", { class: "row", id: "voice", onclick: () => move({ page: "voice" }) }, el("span", { class: "fill" }, w("hears")), el("span", { class: "note" }, state.voice ? name(state.voice) : w("off")), icon("more")),
+          !mine && !aliyun && there && balance && el("div", { class: "row" }, el("span", { class: "fill" }, w("balance")), el("span", { class: "note" }, balance))),
+        there && el("div", { class: "util-bar", style: "margin-top:auto" },
+          plan ? text(w("usage"), () => tell("open", { what: "usage" }), { class: "txt blue" }) : text(w("swap"), () => ask(who, "account"), { class: "txt blue" }),
+          el("span", { style: "flex:1" }),
+          text(w(plan ? "out" : "cut"), () => tell("cut", { who }), { id: "cut", class: "txt sure" })),
+      ],
+    };
   },
 
   key: () => {
@@ -749,14 +1787,20 @@ const PAGES = {
       button.disabled = !ready();
     });
     field.addEventListener("keydown", (e) => e.key === "Enter" && send());
-    const where = () => text(w("getKey"), () => tell("open", { what: "key-" + view.who }), { style: "margin-top:2px;align-self:flex-start" });
-    return [
-      el("h1", {}, name(view.who)),
-      el("div", { class: "field" }, field, el("button", { class: "txt", onclick: () => tell("paste"), disabled: view.busy }, w("paste"))),
-      view.wrong ? el("p", { class: "bad", id: "wrong", role: "alert" }, view.wrong) : where(),
-      text(w("privacy"), () => tell("open", { what: "privacy" }), { style: "margin-top:auto;align-self:center" }),
-      el("div", { style: "margin-top:6px" }, button),
-    ];
+    const where = () => text(w("getKey"), () => tell("open", { what: "key-" + view.who }), { class: "txt blue", style: "margin-top:10px;align-self:flex-start" });
+    return {
+      topTitle: name(view.who),
+      stageClass: "fixed with-top with-action",
+      stage: [
+        el("h1", { style: "margin-top:6px" }, name(view.who)),
+        el("div", { class: "field" }, field, el("button", { onclick: () => tell("paste"), disabled: view.busy }, w("paste"))),
+        view.wrong ? el("p", { class: "bad", id: "wrong", role: "alert" }, view.wrong) : where(),
+        el("div", { style: "margin-top:auto;display:flex;justify-content:center" }, text(w("privacy"), () => tell("open", { what: "privacy" }))),
+      ],
+      floatingBottom: [
+        el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, button)),
+      ],
+    };
   },
 
   login: () => {
@@ -764,40 +1808,70 @@ const PAGES = {
       tell("login", { fresh });
       move({ busy: true, switching: fresh, wrong: "" });
     };
-    return [
-      el("div", { class: "mid" }, el("h1", {}, w("plan")),
-        view.busy ? el("p", { style: "margin:0;line-height:44px;font-size:14px;color:var(--sub)" }, w("browser")) : view.wrong ? el("p", { class: "bad", role: "alert", style: "margin:0;line-height:44px" }, view.wrong) : text(w("privacy"), () => tell("open", { what: "privacy" }))),
-      state.registered && !state.acc.plan && !(view.busy && view.switching) && text(w("switchPlan"), () => login(true), { id: "switch-plan", style: "align-self:center" }),
-      view.busy ? go(w("cancel"), () => { tell("cancel"); move({ busy: false }); }, { class: "go plain" }) : go(w(state.acc.plan ? "switchPlan" : "plango"), () => login(state.acc.plan)),
-    ];
+    return {
+      stageClass: "fixed with-top with-action",
+      stage: [
+        el("div", { class: "mid" },
+          el("h1", {}, w("plan")),
+          view.busy ? el("p", { style: "margin:0;line-height:36px;font-size:14px;color:var(--sub)" }, w("browser")) : view.wrong ? el("p", { class: "bad", role: "alert", style: "margin:0;line-height:36px" }, view.wrong) : text(w("privacy"), () => tell("open", { what: "privacy" })),
+          state.registered && !state.acc.plan && !(view.busy && view.switching) && text(w("switchPlan"), () => login(true), { id: "switch-plan", class: "txt blue" })),
+      ],
+      floatingBottom: [
+        el("div", { class: "action-dock-wrap" },
+          el("div", { class: "action-dock glass lg-action" },
+            view.busy ? go(w("cancel"), () => { tell("cancel"); move({ busy: false }); }, { class: "go plain" }) : go(w(state.acc.plan ? "switchPlan" : "plango"), () => login(state.acc.plan)))),
+      ],
+    };
   },
 
-  linked: () => [
-    el("div", { class: "mid" }, el("h1", {}, w("planok")), text(w("usage"), () => tell("open", { what: "usage" }))),
-    go(w("done"), () => (state.voice ? leave() : move({ page: "voice" }))),
-  ],
+  linked: () => ({
+    stageClass: "fixed with-action",
+    stage: [
+      el("div", { class: "mid" }, el("h1", {}, w("planok")), text(w("usage"), () => tell("open", { what: "usage" }), { class: "txt blue" })),
+    ],
+    floatingBottom: [
+      el("div", { class: "action-dock-wrap" }, el("div", { class: "action-dock glass lg-action" }, go(w("done"), () => (state.voice ? leave() : move({ page: "voice" }))))),
+    ],
+  }),
 
-  voice: () => [
-    el("h1", {}, w("hears")),
-    el("div", { class: "rows", style: "margin-top:20px" }, ["deepseek", "api"].map((who) => accountRow(who, state.voice === who, state.acc[who], () => (state.acc[who] ? (choose("voice", who, "", who), view.setup && leave()) : ask(who, "voice"))))),
-    view.setup && text(w("later"), leave, { class: "txt end", style: "align-self:center" }),
-  ],
+  voice: () => ({
+    topTitle: w("hears"),
+    stageClass: "with-top",
+    stage: [
+      el("div", { class: "card", style: "margin-top:8px" }, ["deepseek", "api"].map((who) => accountRow(who, state.voice === who, state.acc[who], () => (state.acc[who] ? (choose("voice", who, "", who), view.setup && leave()) : ask(who, "voice"))))),
+      view.setup && el("div", { style: "margin-top:auto;display:flex;justify-content:center;padding-top:16px" }, text(w("later"), leave)),
+    ],
+  }),
 };
 
-const BACK = { first: () => "hello", mic: () => (any() ? "hello" : "first"), talk: () => "mic", ready: () => "talk", account: () => "home", prefs: () => "home", apis: () => view.from || "home", "api-edit": () => "apis", "speech-edit": () => "apis", voice: () => (view.setup ? "" : "account"), key: () => view.from, login: () => view.from };
+const BACK = {
+  first: () => "hello",
+  mic: () => (any() ? "hello" : "first"),
+  talk: () => "mic",
+  ready: () => "talk",
+  account: () => "home",
+  prefs: () => "",
+  apis: () => (view.setup ? (view.from || "first") : ""),
+  "api-edit": () => "apis",
+  "speech-edit": () => "apis",
+  voice: () => (view.setup ? "" : "account"),
+  key: () => view.from,
+  login: () => view.from,
+};
 const SKIP = { first: "mic", mic: "talk", talk: "ready" };
 
-// An account is there and everything about it has been asked.
 const leave = () => move({ page: view.setup ? "mic" : "home" });
-// The first start is over: the ball goes to its place at the top of the screen, and the program takes over from there.
 const finish = () => tell("finish");
 
 function sure(id, question, yes, act) {
-  return view.sure === id && [el("span", { style: "flex:1;font-size:14px" }, w(question)), text(w("cancel"), () => move({ sure: "" }), { id: "no" }), text(w(yes), () => { act(); move({ sure: "" }); }, { class: "txt sure", id: "yes" })];
+  return view.sure === id && [
+    el("span", { style: "flex:1;font-size:13.5px;font-weight:500" }, w(question)),
+    text(w("cancel"), () => move({ sure: "" }), { id: "no" }),
+    text(w(yes), () => { act(); move({ sure: "" }); }, { class: "txt sure", id: "yes" }),
+  ];
 }
 
 let talking;
-// It has been heard: the pointer in the ball presses once, and under it stands what it is now.
 function say(words) {
   const b = document.getElementById("ball");
   b.classList.remove("tap");
@@ -809,7 +1883,6 @@ function say(words) {
 }
 
 function choose(id, value, words, mark) {
-  // an account that is missing is connected first; the program is told once it is there
   if (id === "use") {
     const who = value === "deepseek" ? "deepseek" : state.acc[state.gpt] ? state.gpt : state.acc.plan ? "plan" : state.acc.api ? "api" : "";
     if (value === "deepseek" && !state.acc.deepseek) return ask("deepseek", "home");
@@ -817,10 +1890,15 @@ function choose(id, value, words, mark) {
     if (value === "gpt" && !who) return move({ page: "account", look: "gpt" });
     if (value === "gpt" && who !== state.gpt) tell("set", { id: "gpt", value: who });
   }
-  // so does whoever listens all the time
   if (id === "mode" && value === "open" && state.talk.needs) {
     state.talk.mode = "key";
     return move({ page: "key", who: state.talk.needs, from: view.setup ? "talk" : "home", as: "open" });
+  }
+  if (id === "theme") {
+    applyTheme(value, true);
+    say(words ? w(words) : "");
+    draw();
+    return;
   }
   if (id === "lang") state.lang = value;
   if (id === "gpt" || id === "voice") state[id] = value;
@@ -831,7 +1909,6 @@ function choose(id, value, words, mark) {
   tell("set", { id, value });
 }
 
-// The next key that is pressed is the one to hold.
 function grab() {
   view.wrong = "";
   view.grab = !view.grab;
@@ -842,7 +1919,6 @@ function grab() {
 function move(to) {
   if (view.grab) tell("grab", { on: false });
   const from = view.page;
-  // Leaving the editor drops the draft, including any key typed into it, from the page.
   if (from === "api-edit" && to.page && to.page !== "api-edit") {
     view.apiDraft = null;
     view.apiReport = null;
@@ -872,7 +1948,6 @@ function move(to) {
   if (other && view.page === "account" && view.look === "deepseek" && state.acc.deepseek) tell("balance");
   const hears = view.page === "mic" || view.pick;
   if (hears !== hearing) {
-    // the microphone is open only while there is something to see of it
     tell("hear", { on: (hearing = hears) });
     heard = Date.now();
   }
@@ -880,15 +1955,67 @@ function move(to) {
   if (other) level(0);
 }
 
+function syncBall(scrollTop = 0) {
+  const ball = document.getElementById("ball");
+  const [size, y] = BALL[view.page] || [0, 40];
+  if (!size) {
+    ball.style.opacity = 0;
+    ball.style.transform = `translateY(${y - 100}px) scale(0.3)`;
+    return;
+  }
+  const dy = view.page === "home" ? -scrollTop : 0;
+  ball.classList.toggle("scrolling", view.page === "home" && scrollTop > 0);
+  ball.style.transform = `translateY(${y - 100 + dy}px) scale(${size / 200})`;
+  ball.style.opacity = view.page === "home" ? Math.max(0, 1 - scrollTop / 95) : 1;
+}
+
 function draw(other) {
   if (!state) return;
-  const page = document.getElementById("page"), ball = document.getElementById("ball"), focus = document.activeElement?.id, before = Object.fromEntries([...document.querySelectorAll(".thumb")].map((t) => [t.id, t.style.transform])), at = document.querySelector(".many,.pop")?.scrollTop, was = !!document.getElementById("pop");
+  const page = document.getElementById("page");
+  const focus = document.activeElement?.id;
+  const before = Object.fromEntries([...document.querySelectorAll(".thumb")].map((t) => [t.id, t.style.transform]));
+  const prevStageScroll = other ? 0 : (document.getElementById("stage")?.scrollTop || 0);
+  const at = document.querySelector(".many,.pop")?.scrollTop;
+  const was = !!document.getElementById("pop");
   document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
-  const back = BACK[view.page]?.(), skip = view.setup && SKIP[view.page];
-  page.replaceChildren(el("header", {}, back ? el("button", { class: "ico", "aria-label": w("back"), id: "back", onclick: () => move({ page: back }) }, icon("back")) : el("span"), skip && text(w("skip"), () => move({ page: skip }), { id: "skip" })), ...PAGES[view.page]().flat().filter(Boolean));
-  const [size, y] = BALL[view.page] || [0, 40];
-  ball.style.transform = `translateY(${y - 100}px) scale(${(size || 60) / 200})`;
-  ball.style.opacity = size ? 1 : 0;
+
+  const back = BACK[view.page]?.();
+  const skip = view.setup && SKIP[view.page];
+  const spec = PAGES[view.page]();
+  const hasTop = !!(back || skip || spec.topTitle);
+
+  const stage = el("div", { class: "stage " + (spec.stageClass || ""), id: "stage" }, ...(spec.stage || []).flat().filter(Boolean));
+  const fixedTopBlur = !!(hasTop && spec.stageClass?.includes("with-top"));
+  const scrollBlur = !spec.stageClass?.includes("fixed");
+  if (scrollBlur) {
+    stage.addEventListener("scroll", () => {
+      if (view.page === "home") syncBall(stage.scrollTop);
+      if (!fixedTopBlur) {
+        const tb = document.getElementById("pblur-top");
+        if (tb) tb.style.setProperty("--pb", Math.min(1, stage.scrollTop / 18).toFixed(3));
+      }
+    }, { passive: true });
+  }
+
+  const children = [
+    (fixedTopBlur || scrollBlur) && pblurTop(fixedTopBlur, fixedTopBlur ? 1 : Math.min(1, prevStageScroll / 18)),
+    hasTop && el("header", { class: "top-bar" },
+      back ? el("button", { class: "glass-orb glass lg-orb", "aria-label": w("back"), id: "back", onclick: () => move({ page: back }) }, icon("back")) : el("span", { style: "width:38px" }),
+      spec.topTitle ? el("div", { class: "top-title glass lg-pill" }, spec.topTitle) : el("span"),
+      skip ? el("button", { class: "glass-chip glass lg-pill", id: "skip", onclick: () => move({ page: skip }) }, w("skip")) : el("span", { style: "width:38px" })),
+    view.said && el("div", { class: "toast glass lg-pill", role: "status" }, view.said),
+    stage,
+    ...(spec.floatingBottom ? [spec.floatingBottom] : []),
+    dockBar(),
+    ...(spec.overlays ? [spec.overlays] : []),
+  ].flat(2).filter(Boolean);
+
+  page.replaceChildren(...children);
+  if (prevStageScroll) stage.scrollTop = prevStageScroll;
+  syncBall(stage.scrollTop);
+  syncDockPill(!!other);
+  syncGlassFilters();
+
   if (other) {
     page.classList.remove("in");
     void page.offsetWidth;
@@ -900,11 +2027,14 @@ function draw(other) {
   const list = document.querySelector(".many,.pop");
   if (list && at) list.scrollTop = at;
   if (list?.id === "pop") {
-    list.style.top = document.getElementById("mic").getBoundingClientRect().bottom - 2 + "px";
+    const micRect = document.getElementById("mic")?.getBoundingClientRect();
+    if (micRect) {
+      const top = Math.min(micRect.bottom + 6, window.innerHeight - 264);
+      list.style.top = Math.max(16, top) + "px";
+    }
     if (was) list.style.animation = "none";
   }
   if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
-  // the switch slides from where it was
   for (const t of document.querySelectorAll(".thumb")) {
     const to = t.style.transform;
     if (before[t.id] && before[t.id] !== to) {
@@ -915,7 +2045,6 @@ function draw(other) {
   }
 }
 
-// How loud it is, 0 to 1: the ball and the bars show it.
 function level(v) {
   document.getElementById("ball").style.setProperty("--v", view.page === "mic" ? v.toFixed(3) : 0);
   document.querySelectorAll(".bars i").forEach((b, i, all) => {
@@ -931,10 +2060,10 @@ function level(v) {
 // --- what the program says ---
 
 const SAYS = {
-  // everything there is to show; sent at the start and after every change
   state(m) {
     const start = !state;
     state = m.state;
+    if (state.theme) applyTheme(state.theme, start);
     if (start && state.page === "speak" && any()) return move({ page: "home", pick: true });
     if (start && state.page === "account" && any()) return move({ page: "account", look: state.use });
     if (start) return move(state.first ? { page: "hello", setup: true } : { page: any() ? "home" : "first", setup: !any() });
@@ -942,7 +2071,7 @@ const SAYS = {
     if (!any() && !["key", "login", "apis", "api-edit", "speech-edit"].includes(view.page)) return move({ page: "first", setup: true });
     if (view.page === "apis" || view.page === "api-edit" || view.page === "speech-edit") return draw();
     if (view.page === "account" && !(view.look === "gpt" ? state.acc.plan || state.acc.api : view.look === "aliyun" ? state.acc.aliyun : state.acc.deepseek)) return move({ page: "home" });
-    if (view.page === "prefs" && document.activeElement?.tagName === "INPUT") return; // not while somebody types
+    if (view.page === "prefs" && document.activeElement?.tagName === "INPUT") return;
     draw();
   },
   connected(m) {
@@ -962,15 +2091,13 @@ const SAYS = {
     balance = m.text;
     if (view.page === "account") draw();
   },
-  // API manager state; this channel never carries a typed API key
   apis(m) {
     if (m.state) apiState = m.state;
     view.apiBusy = "";
     if (m.error) {
       if (m.action === "saveVoice") view.voiceErr = m.error;
       else view.apiErr = m.error;
-    }
-    else {
+    } else {
       if (m.action === "save" && m.ok) {
         view.apiDraft = null;
         view.apiReport = null;
@@ -1009,9 +2136,7 @@ const SAYS = {
     draw();
   },
   level: (m) => state && level(m.v),
-  // the window was open already, and something wants to show this page
   go: (m) => state && !view.setup && move(m.page === "speak" ? { page: "home", pick: true } : { page: "account", look: state.use }),
-  // key: what was pressed, name: how it is shown; without them it was a key that cannot be used. stop: the user wants none
   key(m) {
     if (!view.grab) return;
     if (m.stop) { view.grab = false; return draw(); }
@@ -1022,17 +2147,19 @@ const SAYS = {
     choose("key", m.key, "", "hot");
   },
 };
+
 host?.addEventListener("message", (e) => SAYS[e.data.say]?.(e.data));
+addEventListener("resize", () => { syncDockPill(false); syncGlassFilters(); });
 addEventListener("keydown", (e) => {
-  if (view.grab) return e.preventDefault(); // the program looks at it
+  if (view.grab) return e.preventDefault();
   if (e.key === "Escape" && view.pick) return move({ pick: false });
   const back = e.key === "Escape" && BACK[view.page]?.();
   if (back) move({ page: back });
   else if (e.key === "Escape" && !view.setup) tell("close");
 });
-addEventListener("contextmenu", (e) => e.target.tagName !== "INPUT" && e.preventDefault());
+addEventListener("contextmenu", (e) => e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA" && e.preventDefault());
 addEventListener("dragstart", (e) => e.preventDefault());
-// how many pixels of the display one of ours takes; the text size chosen in Windows is part of it
+
 tell("ready", { scale: devicePixelRatio });
 </script>
 </body>
